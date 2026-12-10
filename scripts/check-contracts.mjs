@@ -14,11 +14,17 @@
  * To fix a finding: change the contract to say what the code does, or change
  * the code. Every finding names the feature, the field and the fix.
  *
- * Usage: node scripts/check-contracts.mjs
+ * Each contract also renders one page, docs/features/<id>.md, with a flow
+ * diagram, plus the index docs/features/README.md. The check fails when a
+ * committed page differs from what its contract renders.
+ *
+ * Usage: node scripts/check-contracts.mjs            (check)
+ *        node scripts/check-contracts.mjs --write    (regenerate docs/features/)
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { load } from 'js-yaml';
 
@@ -26,9 +32,43 @@ import {
   documentedRoutes,
   opensBareClient,
   resolveModule,
+  againstList,
   routeTable,
   shape,
 } from './check-architecture.mjs';
+
+/**
+ * Routes and scheduled functions with no contract yet. The list only shrinks: a new
+ * trigger gets a contract, and an entry whose trigger has one fails until it is deleted.
+ */
+export const UNCOVERED_TRIGGERS = [
+  'GET /health',
+  'GET /status',
+  'GET /v1/bitcoin-{env}/account/{address}/transactions',
+  'GET /v1/bitcoin-{env}/account/{address}/utxo',
+  'GET /v1/chart/{coinId}',
+  'GET /v1/chart/{platform}/contract/{address}',
+  'GET /v1/coin/{coinId}',
+  'GET /v1/coin/{platform}/contract/{address}',
+  'GET /v1/dapp/metadata',
+  'GET /v1/exchange-rates',
+  'GET /v1/networks',
+  'GET /v1/solana-{env}/account/{address}/stakes',
+  'GET /v1/solana-{env}/ft/search',
+  'GET /v1/solana-{env}/ft/swap/build',
+  'GET /v1/solana-{env}/ft/verified',
+  'GET /v1/solana-{env}/nft',
+  'GET /v1/solana-{env}/powerups/availability',
+  'GET /v1/solana-{env}/powerups/{id}/build',
+  'GET /v1/solana-{env}/skr/stake',
+  'GET /v1/{param}/account/{address}/balance',
+  'POST /v1/solana-{env}/nft/{mintAddress}',
+  'POST /v1/solana-{env}/nft/{mintAddress}/transfer',
+  'job listTokensJob',
+  'job recordSkrSharePriceJob',
+  'job refreshPricesJob',
+  'job refreshSanctionsJob',
+];
 
 const SUFFIX = '.contract.yaml';
 const REQUIRED = [
@@ -220,7 +260,7 @@ const requiresOf = (root, file) => {
 /** The `functions:` block of serverless.yml alone: the rest holds CloudFormation tags js-yaml refuses (R9). */
 const serverlessFunctions = (root) => {
   const text = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
-  const block = text.slice(text.search(/^functions:/m)).split(/\n(?=\S)/)[0];
+  const block = text.slice(text.search(/^functions:/m)).split(/\n(?=[^\s#])/)[0];
   return load(block)?.functions ?? {};
 };
 
@@ -374,7 +414,7 @@ const fileFindings = (root, contract) => {
   ];
 };
 
-const repoRequire = (root, file) => requireFrom(path.join(root, file));
+const repoRequire = (root, file) => requireFrom(path.resolve(root, file));
 
 /**
  * Step 6: every file the feature can run, from each file the contract lists, following
@@ -420,6 +460,17 @@ const settingsRead = (root, files) =>
       .map((m) => m[1] ?? m[2])
   );
 
+/** Every file the contract's walk reaches; `used` are the contracts named under `uses`. */
+const reachedBy = (root, contract, used) => {
+  const starts = [
+    ...list(contract.files),
+    contract.resource,
+    contract.cache?.file,
+    ...list(contract.onFailure).flatMap((failure) => list(failure?.path)),
+  ].filter((file) => typeof file === 'string');
+  return walk(root, starts, new Set(used.flatMap((other) => list(other.files))));
+};
+
 /** Step 7: outside systems against the profiles and clients the walk reaches (FR-005, FR-006, FR-007). */
 const systemFindings = (root, contract, byId, names) => {
   const { id } = contract;
@@ -431,13 +482,7 @@ const systemFindings = (root, contract, byId, names) => {
     .map((other) =>
       finding(id, 'uses', `${other} is not a contract.`, 'Name the id of an existing contract.')
     );
-  const starts = [
-    ...list(contract.files),
-    contract.resource,
-    contract.cache?.file,
-    ...list(contract.onFailure).flatMap((failure) => list(failure?.path)),
-  ].filter((file) => typeof file === 'string');
-  const reached = walk(root, starts, new Set(used.flatMap((other) => list(other.files))));
+  const reached = reachedBy(root, contract, used);
   const callers = new Map();
   const bare = new Set();
   for (const file of reached) {
@@ -659,7 +704,37 @@ const valueFindings = (root, repo, contract, reached) => {
   return errors;
 };
 
-export const check = (root, chains) => {
+/** Step 9: every route and scheduled function has a contract or an entry in the uncovered list (FR-008). */
+const uncoveredFindings = (repo, all, uncovered) => {
+  const covered = all
+    .map(({ contract }) => contract)
+    .filter((contract) => contract && typeof contract === 'object')
+    .map((contract) =>
+      contract.kind === 'job' ? `job ${contract.trigger?.function}` : contract.trigger
+    );
+  let jobs;
+  try {
+    jobs = Object.entries(repo.functions())
+      .filter(([, fn]) => list(fn?.events).some((event) => event?.schedule))
+      .map(([name]) => `job ${name}`);
+  } catch (error) {
+    return [
+      `uncovered trigger: the functions: block of serverless.yml does not load (${error.message.split('\n')[0]}).\n  Keep CloudFormation tags out of functions:.`,
+    ];
+  }
+  const found = [...new Set([...repo.routes.map((route) => route.key), ...jobs])]
+    .filter((key) => !covered.includes(key))
+    .sort();
+  return againstList(
+    found,
+    uncovered,
+    'uncovered trigger',
+    "Add a contract for it next to its route. Adding it to UNCOVERED_TRIGGERS needs the owner's agreement.",
+    'scripts/check-contracts.mjs'
+  );
+};
+
+export const check = (root, chains, lists = {}) => {
   const all = loadContracts(root);
   const shapes = all.map(shapeFindings);
   const loaded = all.filter((_, i) => shapes[i].length === 0);
@@ -683,5 +758,354 @@ export const check = (root, chains) => {
         ...valueFindings(root, repo, contract, reached),
       ];
     }),
+    ...uncoveredFindings(repo, all, lists.uncovered ?? UNCOVERED_TRIGGERS),
+    ...generatedFindings(root, render(root, chains)),
   ];
 };
+
+const FEATURES = 'docs/features';
+const PROFILES = 'src/infrastructure/providers/profiles.js';
+
+/** research.md R15: what the page leaves to a person, and why. */
+const CANNOT_JUDGE = [
+  'The order of `files` as a description of the flow: the check proves each file requires the next, not that a request takes that path.',
+  'The `summary`, `providerChoice` and every `when` and `outcome` sentence.',
+  'The HTTP status of each error pair, and that the list of errors is complete.',
+  'What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).',
+  'Page sizes, paging and every limit other than the rate-limit tier.',
+  'That the walk hides nothing: it follows whole files and stops at routers, controllers and the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).',
+];
+
+/** A Markdown table cell: no pipe ends it early, no newline breaks the row. */
+const cell = (value) =>
+  String(value)
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/\|/g, '\\|');
+const row = (cells) => `| ${cells.map(cell).join(' | ')} |`;
+const table = (head, rows) => [row(head), row(head.map(() => '---')), ...rows.map(row)];
+const code = (text) => `\`${text}\``;
+/** A quoted Mermaid label: GitHub renders braces, parentheses and slashes inside quotes. */
+const label = (text) => `"${cell(text).replace(/"/g, '#quot;')}"`;
+
+const triggerText = ({ kind, trigger }) =>
+  kind === 'job' ? `job ${trigger?.function}, ${trigger?.schedule}` : String(trigger);
+const availabilityText = ({ availability }) =>
+  availability === 'not-region-gated'
+    ? 'not region-gated'
+    : `region-gated, capability ${code(availability?.capability)}`;
+const switchText = ({ stageSwitch }) =>
+  stageSwitch === 'none'
+    ? 'none'
+    : Object.entries(stageSwitch ?? {})
+        .map(([kind, name]) => `${kind} ${code(name)}`)
+        .join(', ');
+const valueText = (value) =>
+  value && typeof value === 'object'
+    ? Object.entries(value)
+        .map(([key, inner]) => `${key} ${inner}`)
+        .join(', ')
+    : String(value);
+
+/** One row per fact; `check` when the check proves it against the code, `reviewer` when a person does (FR-012). */
+const facts = (contract) => {
+  const { cache, limits = {}, transaction } = contract;
+  const optional = (key, name) => (contract[key] ? [[name, contract[key], 'reviewer']] : []);
+  return [
+    ['Trigger', code(triggerText(contract)), 'check'],
+    ['Summary', contract.summary, 'reviewer'],
+    ['Networks', list(contract.networks).map(code).join(', '), 'check'],
+    ['Availability', availabilityText(contract), 'check'],
+    ['Stage switch', switchText(contract), 'check'],
+    ['Files', list(contract.files).map(code).join(' → '), 'check'],
+    ['Order of the files as the flow', 'as listed in Files', 'reviewer'],
+    ['Resource', code(contract.resource), 'check'],
+    ...optional('providerChoice', 'Provider choice'),
+    ...(cache?.file
+      ? [
+          ['Cache file', code(cache.file), 'check'],
+          ['Cache', `${cache.what} ${cache.where} ${cache.ttlSeconds} s.`, 'reviewer'],
+        ]
+      : [['Cache', 'none', 'reviewer']]),
+    ['Rate-limit tier', limits.rateLimit, 'check'],
+    ...Object.entries(limits)
+      .filter(([key]) => key !== 'rateLimit')
+      .map(([key, value]) => [`Limit ${key}`, valueText(value), 'reviewer']),
+    [
+      'Transaction',
+      transaction === 'none' ? 'none' : `registry ${code(transaction?.registry)}`,
+      'check',
+    ],
+    ['Uses', list(contract.uses).map(code).join(', ') || 'none', 'check'],
+    ...optional('simulation', 'Simulation'),
+    ...optional('fallbackProvider', 'Fallback provider'),
+  ];
+};
+
+/** One contract's page and index row (data-model.md "Generated page", R12). */
+const page = (root, file, contract, byId, names) => {
+  const sources = new Map();
+  const source = (f) => {
+    if (!sources.has(f)) sources.set(f, readFileSync(path.join(root, f), 'utf8'));
+    return sources.get(f);
+  };
+  const reaches = new Map();
+  const reachOf = (f) => {
+    if (!reaches.has(f)) reaches.set(f, walk(root, [f], new Set()));
+    return reaches.get(f);
+  };
+  const systems = [
+    ...list(contract.outsideSystems).map((system) => ({ ...system, via: system.through })),
+    ...list(contract.uses).flatMap((other) =>
+      list(byId.get(other)?.outsideSystems).map((system) => ({
+        ...system,
+        via: other,
+        targets: list(byId.get(other).files),
+      }))
+    ),
+  ];
+  const hits = (system, f) =>
+    system.targets
+      ? system.targets.includes(f)
+      : system.profile === 'none'
+        ? f === system.file
+        : profilesOf(source(f), names).profiles.has(system.profile);
+  /** The deepest file of a chain whose walk reaches the system (R12). */
+  const deepest = (chain, system) =>
+    [...chain].reverse().find((f) => reachOf(f).some((reached) => hits(system, reached)));
+
+  const files = list(contract.files);
+  const failures = list(contract.onFailure);
+  const chains = [files, ...failures.map((failure) => list(failure?.path))];
+  const ids = new Map();
+  for (const f of chains.flat()) if (!ids.has(f)) ids.set(f, `n${ids.size + 1}`);
+  const answering =
+    files.find((f) => requiresOf(root, f).has(contract.resource)) ?? files[0] ?? null;
+  const node = (f) => ids.get(f) ?? 'n0';
+  const statuses = (codes) =>
+    [
+      ...new Set(
+        list(contract.errors)
+          .filter((error) => codes.includes(error?.code))
+          .map((error) => error.status)
+      ),
+    ].join(', ');
+
+  const nodes = [
+    `  n0([${label(triggerText(contract))}])`,
+    ...[...ids].map(([f, id]) => `  ${id}[${label(f)}]`),
+    ...(contract.cache?.file ? [`  c0[(${label(`cache ${contract.cache.file}`)})]`] : []),
+    ...systems.map((system, i) => `  s${i}{{${label(system.name)}}}`),
+    ...failures.flatMap((failure, i) =>
+      failure?.errors
+        ? [`  e${i}[/${label(`${statuses(failure.errors)} ${failure.errors.join(', ')}`)}/]`]
+        : []
+    ),
+    `  r0([${label(`shaped by ${contract.resource}`)}])`,
+  ];
+  const cacheUser = files.find((f) => requiresOf(root, f).has(contract.cache?.file));
+  const edges = [
+    ...(files.length ? [`  ${['n0', ...files.map(node)].join(' --> ')}`] : []),
+    ...(cacheUser ? [`  ${node(cacheUser)} -.-> c0`] : []),
+    ...chains.flatMap((chain, c) => [
+      ...(c === 0
+        ? []
+        : chain
+            .slice(1)
+            .map((f, i) =>
+              i === 0
+                ? `  ${node(chain[0])} -.->|${label(failures[c - 1].when)}| ${node(f)}`
+                : `  ${node(chain[i])} --> ${node(f)}`
+            )),
+      ...systems.flatMap((system, i) => {
+        const from = deepest(chain, system);
+        if (!from) return [];
+        return system.via
+          ? [`  ${node(from)} -.->|${label(`via ${system.via}`)}| s${i}`]
+          : [`  ${node(from)} --> s${i}`];
+      }),
+    ]),
+    ...failures.flatMap((failure, i) =>
+      failure?.errors ? [`  ${node(answering)} -.->|${label(failure.when)}| e${i}`] : []
+    ),
+    `  ${node(answering)} --> r0`,
+  ];
+
+  const used = list(contract.uses)
+    .map((other) => byId.get(other))
+    .filter(Boolean);
+  const bare = reachedBy(root, contract, used).filter((f) => opensBareClient(source(f)));
+  const declaredBare = new Map(
+    list(contract.outsideSystems)
+      .filter((system) => system?.profile === 'none')
+      .map((system) => [system.file, system.name])
+  );
+
+  const text = [
+    `# ${contract.id}`,
+    '',
+    `Generated from \`${file}\` by \`npm run generate:contracts\`. Never edit this page by hand: change the contract and run the command.`,
+    '',
+    String(contract.summary).trim(),
+    '',
+    '## Flow',
+    '',
+    'The diagram shows what the code can reach. The check follows whole files, so a file can show an edge to a system that only another of its functions calls.',
+    '',
+    '```mermaid',
+    'flowchart TD',
+    ...nodes,
+    ...[...new Set(edges)],
+    '```',
+    '',
+    '## Facts',
+    '',
+    ...table(['Fact', 'Value', 'Checked by'], facts(contract)),
+    '',
+    '`check` means `npm run check:contracts` proves the value against the code; `reviewer` means a person confirms it.',
+    '',
+    '## Outside systems',
+    '',
+    `Each profile's rate, timeout, retries and breaker are in [\`${PROFILES}\`](../../${PROFILES}).`,
+    '',
+    ...table(
+      ['System', 'Profile', 'Settings', 'Reached from', 'Via'],
+      systems.map((system) => [
+        system.name,
+        system.profile === 'none' ? `none, ${code(system.file)}` : code(system.profile),
+        list(system.settings).map(code).join(', ') || 'none',
+        code(deepest(files, system) ?? 'not reached'),
+        system.via ?? '-',
+      ])
+    ),
+    '',
+    '## On failure',
+    '',
+    ...(failures.length
+      ? failures.map(
+          (failure) =>
+            `- ${cell(failure.when)} → ${cell(failure.outcome)}${failure.errors ? ` Codes: ${failure.errors.map(code).join(', ')}.` : ''}`
+        )
+      : ['None declared.']),
+    '',
+    '## Errors',
+    '',
+    ...table(
+      ['Status', 'Code'],
+      list(contract.errors).map((error) => [error?.status, code(error?.code)])
+    ),
+    '',
+    '## Reached code that calls out without a provider profile (not judged by the check)',
+    '',
+    ...(bare.length
+      ? bare.map(
+          (f) =>
+            `- ${code(f)}${declaredBare.has(f) ? `, declared as "${declaredBare.get(f)}"` : ''}`
+        )
+      : ['None.']),
+    '',
+    '## What the check cannot judge',
+    '',
+    ...CANNOT_JUDGE.map((item) => `- ${item}`),
+    '',
+  ].join('\n');
+  const index = [
+    `[${contract.id}](${contract.id}.md)`,
+    code(triggerText(contract)),
+    list(contract.networks).map(code).join(', '),
+    systems.map((system) => system.name).join(', '),
+    contract.availability === 'not-region-gated'
+      ? 'no'
+      : `yes, ${code(contract.availability?.capability)}`,
+  ];
+  return { text, index };
+};
+
+/** Every generated file, by repository path: one page per valid contract and the index (FR-009). */
+export const render = (root, _chains) => {
+  const loaded = loadContracts(root).filter((loadedFile) => !shapeFindings(loadedFile).length);
+  const out = new Map();
+  if (!loaded.length) return out;
+  const byId = new Map(loaded.map(({ contract }) => [contract.id, contract]));
+  const { PROVIDER_NAMES: names } = repoRequire(root, PROFILES);
+  const rows = [];
+  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const { path: file, contract } of [...loaded].sort((a, b) =>
+    byText(String(a.contract.id), String(b.contract.id))
+  )) {
+    const { text, index } = page(root, file, contract, byId, names);
+    out.set(`${FEATURES}/${contract.id}.md`, text);
+    rows.push(index);
+  }
+  out.set(
+    `${FEATURES}/README.md`,
+    [
+      '# Feature contracts',
+      '',
+      'Generated by `npm run generate:contracts` from the `*.contract.yaml` files under `src/`. Never edit this page by hand.',
+      '',
+      ...table(['Feature', 'Trigger', 'Networks', 'Outside systems', 'Region-gated'], rows),
+      '',
+    ].join('\n')
+  );
+  return out;
+};
+
+const featureFiles = (root) => {
+  const dir = path.join(root, FEATURES);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')
+    )
+    .sort();
+};
+
+/** Step 10: the committed pages equal what the contracts render (FR-010). */
+const generatedFindings = (root, rendered) => {
+  const regenerate = 'Run npm run generate:contracts and commit the result.';
+  const errors = [];
+  for (const [file, text] of rendered) {
+    const full = path.join(root, file);
+    if (!existsSync(full)) errors.push(`generated: ${file} is missing.\n  ${regenerate}`);
+    else if (readFileSync(full, 'utf8') !== text)
+      errors.push(
+        `generated: ${file} differs from its contract.\n  ${regenerate} Never edit a generated page by hand.`
+      );
+  }
+  for (const file of featureFiles(root).filter((f) => !rendered.has(f)))
+    errors.push(
+      `generated: ${file} has no contract behind it.\n  Run npm run generate:contracts, which deletes it.`
+    );
+  return errors;
+};
+
+const self = fileURLToPath(import.meta.url);
+if (process.argv[1] === self) {
+  const write = process.argv.includes('--write');
+  const root = path.resolve(path.dirname(self), '..');
+  const { BLOCKCHAINS } = repoRequire(root, 'src/constants/blockchains.js');
+  const errors = check(root, BLOCKCHAINS).filter(
+    (error) => !write || !error.startsWith('generated:')
+  );
+  if (errors.length) {
+    console.error(errors.join('\n'));
+    console.error(`\ncontracts: ${errors.length} finding(s)${write ? ', nothing written' : ''}.`);
+    process.exit(1);
+  }
+  if (write) {
+    const rendered = render(root, BLOCKCHAINS);
+    for (const file of featureFiles(root).filter((f) => !rendered.has(f)))
+      rmSync(path.join(root, file));
+    for (const [file, text] of rendered) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    }
+    console.log(`contracts: wrote ${rendered.size} file(s) under ${FEATURES}/.`);
+  } else {
+    const count = loadContracts(root).length;
+    console.log(
+      `contracts: no finding (${count} contract${count === 1 ? '' : 's'}, ${UNCOVERED_TRIGGERS.length} uncovered triggers left)`
+    );
+  }
+}

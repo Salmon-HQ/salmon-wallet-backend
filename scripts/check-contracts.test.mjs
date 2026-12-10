@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
 
 import { dump } from 'js-yaml';
 
-import { check } from './check-contracts.mjs';
+import { check, render } from './check-contracts.mjs';
 
 const CONTRACT_PATH = 'src/routes/shared/thing-feature.contract.yaml';
 const ROUTER = 'src/routes/shared/thing-router.js';
@@ -70,15 +70,20 @@ const repo = (files = {}, contracts = { [CONTRACT_PATH]: contract() }) => {
       "service: thing\nfunctions:\n  api:\n    handler: src/lambda.handler\n    events:\n      - httpApi: '*'\n",
     ...files,
   };
-  for (const [file, value] of Object.entries({ ...all, ...contracts })) {
-    const target = path.join(root, file);
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, typeof value === 'string' ? value : dump(value));
-  }
+  for (const [file, value] of Object.entries({ ...all, ...contracts })) write(file, value);
+  for (const [file, text] of render(root, [])) write(file, text);
   return root;
 };
 
-const findings = (files, contracts) => check(repo(files, contracts), [], { uncovered: [] });
+/** Writes one file into the current fixture: a string as is, an object as YAML. */
+const write = (file, value) => {
+  const target = path.join(root, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, typeof value === 'string' ? value : dump(value));
+};
+
+const findings = (files, contracts, uncovered = []) =>
+  check(repo(files, contracts), [], { uncovered });
 
 /** One finding names the feature and the field, says what disagrees, and carries a fix line. */
 const assertFinding = (errors, id, field, what) => {
@@ -566,4 +571,150 @@ test('a registry entry must exist and declare its programs', () => {
     'transaction',
     'bridge'
   );
+});
+
+const FIXED = (key) =>
+  `uncovered trigger: "${key}" is fixed. Delete it from the list in scripts/check-contracts.mjs.`;
+
+test('a route with no contract and no entry in the uncovered list is a finding', () => {
+  const files = {
+    [ROUTER]:
+      "const controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', safe(controller.show));\nrouter.get('/other', safe(controller.show));\n",
+  };
+  const errors = findings(files);
+  assertFinding(errors, 'uncovered', 'trigger', 'GET /v1/other');
+  assert.ok(errors.some((error) => error.includes("needs the owner's agreement")));
+  assert.deepEqual(findings(files, undefined, ['GET /v1/other']), []);
+});
+
+test('an uncovered entry whose route has a contract or no longer exists is a finding', () => {
+  const errors = findings({}, undefined, ['GET /v1/thing/{id}', 'GET /v1/gone']);
+  assert.ok(errors.includes(FIXED('GET /v1/thing/{id}')), errors.join('\n'));
+  assert.ok(errors.includes(FIXED('GET /v1/gone')), errors.join('\n'));
+});
+
+test('a scheduled function is keyed job <name> and judged both ways; other functions are ignored', () => {
+  const files = { 'serverless.yml': SERVERLESS() };
+  const errors = findings(files);
+  assertFinding(errors, 'uncovered', 'trigger', 'job thingJob');
+  assert.ok(!errors.some((error) => error.includes('job api')), errors.join('\n'));
+  assert.deepEqual(findings(files, undefined, ['job thingJob']), []);
+  assert.ok(
+    findings(files, undefined, ['job thingJob', 'job ghostJob']).includes(FIXED('job ghostJob'))
+  );
+});
+
+test('a column-0 comment inside functions: does not cut the block short', () => {
+  const serverless = SERVERLESS().replace(
+    '  api:',
+    '# the API\n  api:\n    events:\n      - schedule: rate(1 day)'
+  );
+  const errors = findings({ 'serverless.yml': serverless }, undefined, ['job thingJob']);
+  assertFinding(errors, 'uncovered', 'trigger', 'job api');
+});
+
+const PAGE = 'docs/features/thing-feature.md';
+const page = (files, contracts) => render(repo(files, contracts), []).get(PAGE);
+
+test('render is byte-identical run to run, with no date and no machine path', () => {
+  const dir = repo();
+  const first = render(dir, []);
+  const second = render(dir, []);
+  assert.deepEqual([...first.keys()], [...second.keys()]);
+  for (const [file, text] of first) {
+    assert.equal(text, second.get(file));
+    assert.ok(!/\d{4}-\d{2}-\d{2}/.test(text), `${file} holds a date`);
+    assert.ok(!text.includes(dir) && !text.includes(tmpdir()), `${file} holds the temp path`);
+    assert.ok(!text.includes('\r') && text.endsWith('\n'));
+  }
+});
+
+test('the page has its sections in order, a Mermaid flowchart, check/reviewer marks and the limits list', () => {
+  const text = page();
+  const sections = [
+    '# thing-feature\n',
+    CONTRACT_PATH,
+    'Shows one thing.',
+    '```mermaid\nflowchart TD\n',
+    '| Fact | Value | Checked by |',
+    '## Outside systems',
+    '## On failure',
+    '## Errors',
+    '## Reached code that calls out without a provider profile (not judged by the check)',
+    '## What the check cannot judge',
+  ];
+  const at = sections.map((part) => text.indexOf(part));
+  assert.ok(
+    at.every((i, n) => i >= 0 && (n === 0 || i > at[n - 1])),
+    `${at}\n${text}`
+  );
+  const facts = text.split('| Fact | Value | Checked by |')[1].split('\n\n')[0];
+  const rows = facts.split('\n').slice(2);
+  assert.ok(rows.length > 5);
+  assert.ok(
+    rows.every((row) => /\| (check|reviewer) \|$/.test(row)),
+    facts
+  );
+  assert.match(facts, /\| Trigger \| [^\n]* \| check \|/);
+  assert.match(facts, /\| Summary \| [^\n]* \| reviewer \|/);
+  assert.match(text.split('## What the check cannot judge')[1], /\n- \S/);
+});
+
+test('the diagram quotes every label and draws a system from the deepest listed file that reaches it', () => {
+  const outsideSystems = [{ name: 'Alpha "fast" (main) {x}', profile: 'alpha', settings: [] }];
+  const text = page({}, { [CONTRACT_PATH]: contract({ outsideSystems }) });
+  const diagram = text.split('```mermaid\n')[1].split('```')[0];
+  assert.match(diagram, /s0\{\{"Alpha #quot;fast#quot; \(main\) \{x\}"\}\}/);
+  assert.match(diagram, /\n {2}n3 --> s0\n/);
+  assert.ok(!/n[12] --> s0/.test(diagram), diagram);
+  for (const line of diagram.split('\n').filter((l) => /^ {2}\w+[[({]/.test(l)))
+    assert.match(line, /^ {2}\w+[[({/]+"[^"]*"[\])}/]+$/, line);
+});
+
+test('the index has one row per contract, sorted by id, each linking its page', () => {
+  const alpha = 'src/routes/shared/alpha-feature.contract.yaml';
+  const files = render(
+    repo({}, { [CONTRACT_PATH]: contract(), [alpha]: contract({ id: 'alpha-feature' }) }),
+    []
+  );
+  const index = files.get('docs/features/README.md');
+  assert.match(index, /\| Feature \| Trigger \| Networks \| Outside systems \| Region-gated \|/);
+  const rows = index.split('\n').filter((line) => line.startsWith('| ['));
+  assert.deepEqual(
+    rows.map((row) => row.match(/^\| \[([\w-]+)\]\(([\w-]+)\.md\)/).slice(1)),
+    [
+      ['alpha-feature', 'alpha-feature'],
+      ['thing-feature', 'thing-feature'],
+    ]
+  );
+});
+
+/** The findings of step 10 after `change` edits the generated fixture. */
+const generated = (change) => {
+  repo();
+  change();
+  return check(root, [], { uncovered: [] });
+};
+const assertGenerated = (errors, file, what) =>
+  assert.ok(
+    errors.some(
+      (error) =>
+        error.startsWith(`generated: ${file} ${what}`) &&
+        error.includes('\n  Run npm run generate:contracts')
+    ),
+    errors.join('\n')
+  );
+
+test('a stale page and a hand-edited page differ from their contract', () => {
+  const stale = generated(() => write(CONTRACT_PATH, contract({ summary: 'Shows two things.' })));
+  assertGenerated(stale, PAGE, 'differs from its contract');
+  const edited = generated(() => appendFileSync(path.join(root, PAGE), 'A note.\n'));
+  assertGenerated(edited, PAGE, 'differs from its contract');
+});
+
+test('a missing page and a page with no contract are findings', () => {
+  const missing = generated(() => rmSync(path.join(root, PAGE)));
+  assertGenerated(missing, PAGE, 'is missing');
+  const orphan = generated(() => write('docs/features/old-feature.md', '# old\n'));
+  assertGenerated(orphan, 'docs/features/old-feature.md', 'has no contract behind it');
 });
