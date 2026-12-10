@@ -14,3 +14,4 @@ npm run -s check:hidden-unicode
 npm run -s check:dead-code
 npm run -s check:cycles
 npm run -s check:duplication
+npm run -s check:architecture

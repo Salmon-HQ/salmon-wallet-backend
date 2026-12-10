@@ -64,6 +64,15 @@ jobs:
       - name: Duplicated lines at the ceiling
         run: npm run check:duplication
 
+      # Layer direction, outbound calls through providerCall, and routes
+      # against docs/openapi.yaml, each with a list of today's exceptions that
+      # only shrinks (scripts/check-architecture.mjs). The check's own fixtures
+      # run first so it cannot silently stop catching.
+      - name: Architecture rules
+        run: |
+          node --test scripts/check-architecture.test.mjs
+          npm run check:architecture
+
       # Zero-width, bidirectional and tag characters in tracked files. The
       # diff view does not draw them, so a reviewer cannot see an instruction
       # written with them, while an agent that loads AGENTS.md reads it. The
