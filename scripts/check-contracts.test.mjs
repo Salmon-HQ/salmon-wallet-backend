@@ -15,6 +15,8 @@ const SERVICE = 'src/services/shared/thing-service.js';
 
 /** A full contract for `GET /v1/thing/{id}`; `overrides` replaces top-level keys (`undefined` removes one). */
 const contract = (overrides = {}) => ({
+  version: 1,
+  owner: 'Ana',
   id: 'thing-feature',
   kind: 'http',
   summary: 'Shows one thing.',
@@ -116,6 +118,21 @@ test('an unknown top-level key is a finding', () => {
 test('a missing required key is a finding', () => {
   const errors = findings({}, { [CONTRACT_PATH]: contract({ errors: undefined }) });
   assertFinding(errors, 'thing-feature', 'errors', 'is missing');
+});
+
+test('a missing or unknown format version is a finding that names the known versions', () => {
+  const missing = findings({}, { [CONTRACT_PATH]: contract({ version: undefined }) });
+  assertFinding(missing, 'thing-feature', 'version', 'is missing');
+  const unknown = findings({}, { [CONTRACT_PATH]: contract({ version: 2 }) });
+  assertFinding(unknown, 'thing-feature', 'version', '2 is not a contract format version');
+  assert.ok(unknown.some((error) => error.includes('Known versions: 1.')));
+});
+
+test('a missing or empty owner is a finding', () => {
+  const missing = findings({}, { [CONTRACT_PATH]: contract({ owner: undefined }) });
+  assertFinding(missing, 'thing-feature', 'owner', 'is missing');
+  const empty = findings({}, { [CONTRACT_PATH]: contract({ owner: ' ' }) });
+  assertFinding(empty, 'thing-feature', 'owner', 'is empty');
 });
 
 test('a string holding an address is a finding (FR-003)', () => {
@@ -657,6 +674,7 @@ test('the page has its sections in order, a Mermaid flowchart, check/reviewer ma
   );
   assert.match(facts, /\| Trigger \| [^\n]* \| check \|/);
   assert.match(facts, /\| Summary \| [^\n]* \| reviewer \|/);
+  assert.match(facts, /\| Owner \| Ana \| reviewer \|/);
   assert.match(text.split('## What the check cannot judge')[1], /\n- \S/);
 });
 
@@ -671,6 +689,19 @@ test('the diagram quotes every label and draws a system from the deepest listed 
     assert.match(line, /^ {2}\w+[[({/]+"[^"]*"[\])}/]+$/, line);
 });
 
+test('the bare-client list says a file is there because the path imports it, not because the feature calls it', () => {
+  const text = page({
+    [SERVICE]:
+      "require('./burn-service');\nmodule.exports = { get: () => providerCall('alpha', () => process.env.ALPHA_URL) };\n",
+    'src/services/shared/burn-service.js': "module.exports = () => fetch('x');\n",
+  });
+  const section = text.split('(not judged by the check)\n')[1].split('## ')[0];
+  assert.match(
+    section,
+    /^\nA file is listed here because a file on the feature's path imports it; the feature may never call it\.[^\n]*\n\n- `src\/services\/shared\/burn-service\.js`\n/
+  );
+});
+
 test('the index has one row per contract, sorted by id, each linking its page', () => {
   const alpha = 'src/routes/shared/alpha-feature.contract.yaml';
   const files = render(
@@ -678,8 +709,15 @@ test('the index has one row per contract, sorted by id, each linking its page', 
     []
   );
   const index = files.get('docs/features/README.md');
-  assert.match(index, /\| Feature \| Trigger \| Networks \| Outside systems \| Region-gated \|/);
+  assert.match(
+    index,
+    /\| Feature \| Trigger \| Networks \| Outside systems \| Region-gated \| Owner \|/
+  );
   const rows = index.split('\n').filter((line) => line.startsWith('| ['));
+  assert.ok(
+    rows.every((line) => line.endsWith('| Ana |')),
+    index
+  );
   assert.deepEqual(
     rows.map((row) => row.match(/^\| \[([\w-]+)\]\(([\w-]+)\.md\)/).slice(1)),
     [
