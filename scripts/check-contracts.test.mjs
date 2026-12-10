@@ -160,6 +160,16 @@ test('a token-shaped value is a finding (SC-006)', () => {
   assertFinding(errors, 'thing-feature', 'summary', 'looks like a URL or a credential');
 });
 
+test('credentials before a host and a host with a query value are findings (FR-003)', () => {
+  for (const summary of [
+    'Reads user:pass@db.example.test.',
+    'Reads api.example.test?key=abc123.',
+  ]) {
+    const errors = findings({}, { [CONTRACT_PATH]: contract({ summary }) });
+    assertFinding(errors, 'thing-feature', 'summary', 'looks like a URL or a credential');
+  }
+});
+
 test('a host with a path and a 20-character token-shaped run are findings (FR-003)', () => {
   for (const name of ['Cluster at example.test/abc123-fake', 'Key 9f3a1c2e77b04c1da5e2']) {
     const outsideSystems = [system({ name })];
