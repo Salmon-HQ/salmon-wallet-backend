@@ -4,8 +4,8 @@
  *
  * Serverless Framework v4 is not in the lockfile: the npm package downloads an
  * installer, and the installer downloads the release named by
- * `frameworkVersion`. Serverless, Inc. publishes no checksum for either, so
- * this script holds ours. It runs before a deploy takes AWS credentials and
+ * `frameworkVersion`. The lockfile covers neither, so this script holds a
+ * fingerprint of each. It runs before a deploy takes AWS credentials and
  * again after it, and fails when the installer or the release differs from
  * the fingerprints below, or when any other release is present.
  *
