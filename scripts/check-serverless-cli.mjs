@@ -17,6 +17,13 @@
  * (`installer-builds/serverless-<version>-<os>-<arch>.sha256` and its `.sig`;
  * https://www.serverless.com/framework/docs/guides/verifying-downloads).
  *
+ * The release fingerprint covers the folder the installer leaves on disk: the
+ * signed archive (`archives/serverless-<version>.tgz`), minus the esbuild
+ * binaries of other platforms, plus the installer's own one-line record
+ * `.launcher-verification`. A copy installed by an older installer has no
+ * record and fails here: delete `~/.serverless/releases/<version>` and run
+ * `npx serverless --version` again.
+ *
  * Moving to another version: change `serverless` in package.json and
  * `frameworkVersion` in serverless.yml, run `npx serverless --version` and
  * `node scripts/check-serverless-cli.mjs --print` on each platform listed in
@@ -32,11 +39,11 @@ import path from 'node:path';
 const PINNED = {
   'darwin-arm64': {
     installer: '32947c0e425b08f64abf5c625e7c358f78a7e708374aaaa17d44e8b61df023c8',
-    release: 'ae8fb1f29b104f17cf7a8b8f0402fd46e02bb550031be98aa570a1dcb1dfb2fd',
+    release: '7405aa7ced59fe3448e499b7a47f2bc14ab6007ace6b041fda54bc2afca2c073',
   },
   'linux-x64': {
     installer: '66f1d7dcbb63669ae5d59cde10b8d131760669036f0b1389932b5ba25f566bf5',
-    release: '185f881895d3e12b6b56a68140f7016eee714aa682f78e195900cb8b5d702da9',
+    release: '14f295631bdae437dd3d4ac54c672e2f011afc6f79759b52390b83a929f96c0f',
   },
 };
 
