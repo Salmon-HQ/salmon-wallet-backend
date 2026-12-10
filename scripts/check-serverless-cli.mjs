@@ -9,6 +9,14 @@
  * again after it, and fails when the installer or the release differs from
  * the fingerprints below, or when any other release is present.
  *
+ * The installer has its own version, apart from the framework's: the npm
+ * package fetches the one named in
+ * https://install.serverless.com/installer-builds/latest.txt, so its
+ * fingerprint changes when Serverless, Inc. publishes a new one. Before
+ * replacing it, compare the new value with the signed checksum they publish
+ * (`installer-builds/serverless-<version>-<os>-<arch>.sha256` and its `.sig`;
+ * https://www.serverless.com/framework/docs/guides/verifying-downloads).
+ *
  * Moving to another version: change `serverless` in package.json and
  * `frameworkVersion` in serverless.yml, run `npx serverless --version` and
  * `node scripts/check-serverless-cli.mjs --print` on each platform listed in
@@ -23,11 +31,11 @@ import path from 'node:path';
 
 const PINNED = {
   'darwin-arm64': {
-    installer: '6f79e431692b3358f5ae6e8a183ed3e3c32633107c603efa68be96bb3f402099',
+    installer: '32947c0e425b08f64abf5c625e7c358f78a7e708374aaaa17d44e8b61df023c8',
     release: 'ae8fb1f29b104f17cf7a8b8f0402fd46e02bb550031be98aa570a1dcb1dfb2fd',
   },
   'linux-x64': {
-    installer: '81f33db1c134d629e4253df6c4a9b710d6df9b90baef0bc34dfeb3f5eb07d35f',
+    installer: '66f1d7dcbb63669ae5d59cde10b8d131760669036f0b1389932b5ba25f566bf5',
     release: '185f881895d3e12b6b56a68140f7016eee714aa682f78e195900cb8b5d702da9',
   },
 };
