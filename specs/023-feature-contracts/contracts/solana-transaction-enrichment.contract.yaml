@@ -1,6 +1,8 @@
 # Worked example: the file committed as
 # src/routes/solana/solana-transaction-enrichment.contract.yaml
 # Every value below was read from the code at 3891cb8 (see research.md).
+version: 1
+owner: Luca
 id: solana-transaction-enrichment
 kind: http
 summary: Lists the transactions of a Solana address, newest first, each described in plain terms (what moved, to whom, through which program).
