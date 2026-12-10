@@ -776,6 +776,11 @@ test('a column-0 comment inside functions: does not cut the block short', () => 
 const PAGE = 'docs/features/thing-feature.md';
 const page = (files, contracts) => render(repo(files, contracts), []).get(PAGE);
 
+test('a backslash before a pipe cannot end a table cell early', () => {
+  const text = page({}, { [CONTRACT_PATH]: contract({ summary: 'a\\|b' }) });
+  assert.ok(text.includes('| Summary | a\\\\\\|b |'), text);
+});
+
 test('render is byte-identical run to run, with no date and no machine path', () => {
   const dir = repo();
   const first = render(dir, []);

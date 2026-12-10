@@ -966,11 +966,11 @@ const CANNOT_JUDGE = [
   'That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).',
 ];
 
-/** A Markdown table cell: no pipe ends it early, no newline breaks the row. */
+/** A Markdown table cell: no pipe ends it early (nor a backslash that would unescape one), no newline breaks the row. */
 const cell = (value) =>
   String(value)
     .replace(/\s*\n\s*/g, ' ')
-    .replace(/\|/g, '\\|');
+    .replace(/[\\|]/g, '\\$&');
 const row = (cells) => `| ${cells.map(cell).join(' | ')} |`;
 const table = (head, rows) => [row(head), row(head.map(() => '---')), ...rows.map(row)];
 const code = (text) => `\`${text}\``;
