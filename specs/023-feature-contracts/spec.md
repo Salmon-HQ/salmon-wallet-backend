@@ -56,7 +56,7 @@ A contributor (usually an agent) adds the contract for the next feature by copyi
 
 **Why this priority**: coverage grows one feature per change, as agreed; the shrinking list is how the repository already tracks such work.
 
-**Independent Test**: add a contract for a second feature (for example `solana-stake-accounts`) and delete its entry from the uncovered list; CI passes. Add a new route without a contract and without an entry; CI fails.
+**Independent Test**: add a contract for a second feature (one whose route is already in `docs/openapi.yaml`) and delete its entry from the uncovered list; CI passes. Add a new route without a contract and without an entry; CI fails.
 
 **Acceptance Scenarios**:
 
@@ -92,7 +92,7 @@ An agent asked "which features call CoinGecko?" or "what is offered on devnet?" 
 - **FR-002**: Every contract carries the same required fields: `id` (the feature's id from AGENTS.md "API contracts"), `kind` (`http` or `job`), `summary` (one plain sentence), `trigger` (method and path, or a schedule), `networks`, `availability` (the capability row in the availability table, or an explicit "not region-gated"), `stageSwitch` (where a stage turns it on or off, or none), `files` (the ordered chain a request passes through), `outsideSystems` (each with provider name, the setting names its address and credential come from, and its `providerCall` profile), `cache` (what, where, how long, or none), `onFailure` (what happens per failure, including any fallback), `errors` (the closed set of status and code pairs), `limits` (rate-limit tier, page sizes, timeouts), `transaction` (none, or the registry entry whose programs it builds with), `resource` (the file that shapes the response). Optional fields: `uses` (ids of other contracts whose outside systems this feature reaches, FR-007), `simulation`, `providerChoice`, `fallbackProvider`.
 - **FR-003**: No contract holds a secret value. Setting fields accept only environment variable names (upper case, digits, underscores); the check refuses anything that looks like a URL, a token or a key in any field.
 - **FR-004**: A contract references the existing sources of truth and never copies them: the availability table for country and platform, the provider profiles for rps, timeout, retry and breaker, the Powerup registry for programs and lookup tables, the per-stage network capabilities for the stage switch, `docs/openapi.yaml` for the request and response shape.
-- **FR-005**: A check runs on every pull request in the CI `verify` job and in the local pre-commit hook, and fails when, for any contract:
+- **FR-005**: A check runs on every pull request in the CI `checks` job (the pull-request gate in `ci.yml`) and in the local pre-commit hook, and fails when, for any contract:
   - the trigger is not a route in `src/routes` and a path in `docs/openapi.yaml` (or, for a job, a function in `serverless.yml` with that handler and that schedule);
   - a file in `files` or `resource` does not exist, or a file in the chain does not reach the next one;
   - a provider profile in `outsideSystems` is not in the profile table, or a setting name is not read by the code of that system;
@@ -110,13 +110,13 @@ An agent asked "which features call CoinGecko?" or "what is offered on devnet?" 
 - **FR-013**: The first contract describes Solana transaction history (`solana-transaction-enrichment`) as the code stands:
   - trigger `GET /v1/solana-{env}/account/{address}/transactions`, on `solana-mainnet`, `solana-testnet` and `solana-devnet`, shown in the `transactions` section of every stage's network capabilities; not in the availability table;
   - files: account router → account controller → transaction service → provider resolver → Triton provider → Triton RPC parser; fallback through the budgeted connection; response through the transaction resource;
-  - outside systems: Triton (`TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN`; profile `triton`), the public Solana cluster where Triton does not host the network (profile `solana-public`), and the token catalog and on-chain metadata the page is decorated with (declared in full per FR-007 until those features have contracts);
+  - outside systems: Triton (`TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN`; profile `triton`), the public Solana cluster where Triton does not host the network (profile `solana-public`; its address is fixed in the code, so it has no setting), and, declared in full per FR-007 until those features have contracts, the token catalog (CoinGecko, `COINGECKO_API_URL`, `COINGECKO_API_KEY`; profile `coingecko`) and the hosts each NFT names for its off-chain metadata document, which the unclassified path reads through the NFT service outside `providerCall`;
   - cache: the first page only, in the memory of each running instance, 15 seconds, keyed by network, address, page size and spam flag;
   - on failure: a request budget spent, a Triton rate limit or an open Triton circuit answers 503 (`request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`); any other failure of the enriched read falls back to unclassified reads on the same endpoint, tagged `_source: 'rpc-standard'`; there is no second provider;
   - errors: 400 `bad_request` (address is not a Solana address), the three 503s above, 500 `server_error`;
-  - limits: the global rate limit, page size 1–25 (default 10), first page through Triton's single-call history method, deeper pages by signature cursor;
+  - limits: the global rate limit, page size 1–25 in effect (default 10; the Triton provider caps a page at 25), first page through Triton's single-call history method, deeper pages by signature cursor;
   - transaction: none (read-only).
-- **FR-014**: The new check follows the repository's tooling conventions: a `scripts/check-<topic>.mjs` with exported pure functions and its `node:test` suite on fixture repositories, a `check:<topic>` npm script, a step in the CI `verify` job, a line in README and in AGENTS.md "Tooling", and a place in the pre-commit hook if it runs fast. The generator is an npm script beside it.
+- **FR-014**: The new check follows the repository's tooling conventions: a `scripts/check-<topic>.mjs` with exported pure functions and its `node:test` suite on fixture repositories, a `check:<topic>` npm script, a step in the CI `checks` job, a line in README and in AGENTS.md "Tooling", and a place in the pre-commit hook if it runs fast. The generator is an npm script beside it.
 - **FR-015**: When a feature gets its contract, the prose bullet for the same id in AGENTS.md "API contracts" is cut to the behaviour the contract cannot hold (response shape, spam rule, parser rules) plus a link to the generated page; the facts the contract carries (provider, cache, fallback, errors, limits) leave the prose. This is applied one feature at a time, with each contract.
 - **FR-016**: No change in API behaviour: no route, response, status code or provider call changes because of this feature.
 
@@ -135,7 +135,7 @@ An agent asked "which features call CoinGecko?" or "what is offered on devnet?" 
 - **SC-001**: For transaction history, the three partner questions (which provider, where offered, what happens when it fails) are answered from the generated page alone, and every answer matches the code at the commit the page was generated from.
 - **SC-002**: Each mismatch case in FR-005, FR-006, FR-008 and FR-010 has a fixture that makes the check fail with a message naming the piece and the fix; the current repository passes.
 - **SC-003**: A stale or hand-edited generated file fails CI in 100% of fixture cases.
-- **SC-004**: Adding the second feature's contract touches only its contract, the uncovered list and the generated output, with no change to the check or the generator.
+- **SC-004**: Adding the second feature's contract touches only its contract, the uncovered list, the generated output and its AGENTS.md bullet (FR-015), with no change to the check or the generator.
 - **SC-005**: The check and generator together run in under 5 seconds on a developer machine, so they fit the pre-commit hook.
 - **SC-006**: No secret value is present in any contract or generated file (a fixture with a token-shaped value fails the check).
 - **SC-007**: The API's test suites pass unchanged.
@@ -146,4 +146,6 @@ An agent asked "which features call CoinGecko?" or "what is offered on devnet?" 
 - The check confirms that pieces exist and that no undeclared provider is called; it cannot confirm the declared order of steps or the truth of the plain-language sentences. Those are reviewed by a person in the pull request, and the page says so (FR-012).
 - Provider calls are found by reading the code statically (the profile named in each `providerCall` and the profile `createBudgetedConnection` picks), following `require` from the contract's files; a provider chosen at runtime by a value the check cannot read is declared and flagged as human-reviewed.
 - Mermaid is rendered by GitHub and Obsidian without new tooling; no new paid service and no new dependency are needed (js-yaml is installed).
+- One contract describes one trigger. A feature id that AGENTS.md gives to several routes (`coingecko-market-data` has five) is settled with the first such contract; the proposal is a contract id per trigger plus a `feature` field carrying the AGENTS.md id.
+- A network client reached outside `providerCall` is declared with `profile: none` and the file that opens it, and listed on the page; judging those files stays with `check-architecture`.
 - Out of scope: frontend contracts, cross-checking the frontend Powerup manifests against the backend registry, and pulling the generated pages into the company knowledge base. Those are later specs in other repositories; the deterministic output under `docs/features/` is what they will read.
