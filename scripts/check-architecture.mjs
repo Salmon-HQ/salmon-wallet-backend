@@ -24,7 +24,7 @@
  *
  * Usage: node scripts/check-architecture.mjs
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +83,9 @@ export const SERVED_ELSEWHERE = ['POST /v1/events'];
 
 const CLIENT = /require\(\s*['"]axios['"]\s*\)|\bnew Connection\(|\bcreateUmi\(|\bfetch\(/;
 const WRAPPED = /\bproviderCall\(|\bcreateBudgetedConnection\(/;
+/** A file that opens a network client (axios, fetch, a Solana Connection, Umi) outside providerCall. */
+export const opensBareClient = (source) => CLIENT.test(source) && !WRAPPED.test(source);
+
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
 const walk = (dir, out = []) => {
@@ -98,7 +101,7 @@ const walk = (dir, out = []) => {
   return out;
 };
 
-const resolveModule = (from, request) => {
+export const resolveModule = (from, request) => {
   const base = path.resolve(path.dirname(from), request);
   return [base, `${base}.js`, path.join(base, 'index.js')].find(
     (p) => existsSync(p) && p.endsWith('.js')
@@ -106,16 +109,20 @@ const resolveModule = (from, request) => {
 };
 
 /** The same list checked both ways: nothing new, nothing stale. */
-const againstList = (found, known, label, fix) => {
+export const againstList = (
+  found,
+  known,
+  label,
+  fix,
+  listFile = 'scripts/check-architecture.mjs'
+) => {
   const errors = [];
   for (const item of found) {
     if (!known.includes(item)) errors.push(`${label}: ${item}\n  ${fix}`);
   }
   for (const item of known) {
     if (!found.includes(item))
-      errors.push(
-        `${label}: "${item}" is fixed. Delete it from the list in scripts/check-architecture.mjs.`
-      );
+      errors.push(`${label}: "${item}" is fixed. Delete it from the list in ${listFile}.`);
   }
   return errors;
 };
@@ -140,10 +147,7 @@ export const layerEdges = (root) => {
 
 export const directClients = (root) =>
   walk(path.join(root, 'src'))
-    .filter((file) => {
-      const source = readFileSync(file, 'utf8');
-      return CLIENT.test(source) && !WRAPPED.test(source);
-    })
+    .filter((file) => opensBareClient(readFileSync(file, 'utf8')))
     .map((file) => path.relative(root, file).split(path.sep).join('/'))
     .sort();
 
@@ -156,18 +160,34 @@ const routeKey = (method, route) => {
 };
 
 /** `GET /v1/x/{a}` and `GET /v1/x/{b}` are the same route: parameter names are not part of the match. */
-const shape = (key) => key.replace(/\{\w+\}/g, '{}');
+export const shape = (key) => key.replace(/\{\w+\}/g, '{}');
 
-export const codeRoutes = (root, chains) => {
+/** The text of the call that starts at `start`, up to its matching closing parenthesis. */
+const callText = (source, start) => {
+  let depth = 0;
+  for (let i = source.indexOf('(', start); i < source.length; i += 1) {
+    if (source[i] === '(') depth += 1;
+    else if (source[i] === ')' && (depth -= 1) === 0) return source.slice(start, i + 1);
+  }
+  return source.slice(start);
+};
+
+/** Every route with the file that declares it and the text of its `router.<method>(…)` call. */
+export const routeTable = (root, chains) => {
   const src = path.join(root, 'src');
-  const routes = new Set();
+  const rel = (file) => path.relative(root, file).split(path.sep).join('/');
+  const table = [];
   const visit = (file, prefix) => {
     const source = readFileSync(file, 'utf8');
     // A path written as a template (`/${networkPath()}/account`) interpolates a parameter.
     for (const m of source.matchAll(
       /\b(?:router|app)\.(get|post|put|patch|delete)\(\s*(['"`])((?:(?!\2).)*)\2/g
     )) {
-      routes.add(routeKey(m[1], `${prefix}${m[3].replace(/\$\{[^}]*\}/g, ':param')}`));
+      table.push({
+        key: routeKey(m[1], `${prefix}${m[3].replace(/\$\{[^}]*\}/g, ':param')}`),
+        file: rel(file),
+        statement: callText(source, m.index),
+      });
     }
     for (const m of source.matchAll(
       /\b(?:router|app)\.use\(\s*['"]([^'"]*)['"]\s*,[^;]*?require\(\s*['"](\.[^'"]+)['"]\s*\)/gs
@@ -181,8 +201,11 @@ export const codeRoutes = (root, chains) => {
     const index = path.join(src, 'routes', chain, 'index.js');
     if (existsSync(index)) visit(index, `/v1/${chain}-{env}`);
   }
-  return [...routes].sort();
+  return table;
 };
+
+export const codeRoutes = (root, chains) =>
+  [...new Set(routeTable(root, chains).map((route) => route.key))].sort();
 
 export const documentedRoutes = (root) => {
   const doc = load(readFileSync(path.join(root, 'docs', 'openapi.yaml'), 'utf8'));
@@ -232,7 +255,8 @@ export const check = (root, chains, lists = {}) => {
   ];
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// A symlink to this file runs it too.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const { BLOCKCHAINS } = createRequire(import.meta.url)(
     path.join(root, 'src', 'constants', 'blockchains.js')

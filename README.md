@@ -60,6 +60,8 @@ npm run check:dead-code  # no unused file or dependency (knip), no export that n
 npm run check:cycles     # no import cycle (madge)
 npm run check:duplication # duplicated lines at or under the ceiling (jscpd)
 npm run check:architecture # layer direction, outbound calls through providerCall, routes against docs/openapi.yaml
+npm run check:contracts  # each feature contract against the code and its generated page
+npm run generate:contracts # rewrite docs/features/ from the contracts
 npm run check:hidden-unicode # no zero-width, bidirectional or tag character in tracked files
 npm run check:audit      # no high or critical advisory in production dependencies
 ```
@@ -77,5 +79,6 @@ Production deploys are tag-triggered via CI (GitHub Actions + OIDC, no long-live
 - [`docs/TESTING.md`](./docs/TESTING.md) — running tests locally and in Docker.
 - [`docs/DEPLOY.md`](./docs/DEPLOY.md) — CI/CD deploy model, SSM secrets, local setup.
 - [`docs/ANALYTICS.md`](./docs/ANALYTICS.md) — anonymous usage-analytics ingest (`POST /v1/events`) and the GA4 sink.
+- [`docs/features/`](./docs/features/README.md) — generated flow pages, one per feature contract.
 - [`AGENTS.md`](./AGENTS.md) — operating rules for AI agents working in this repo.
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`SECURITY.md`](./SECURITY.md), [`CHANGELOG.md`](./CHANGELOG.md) — contribution rules, vulnerability disclosure, release notes.

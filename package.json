@@ -20,6 +20,8 @@
     "check:cycles": "madge --circular --extensions js src packages",
     "check:duplication": "node scripts/check-duplication.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
+    "check:contracts": "node scripts/check-contracts.mjs",
+    "generate:contracts": "node scripts/check-contracts.mjs --write",
     "check:hidden-unicode": "node scripts/check-hidden-unicode.mjs",
     "check:serverless-cli": "serverless --version > /dev/null && node scripts/check-serverless-cli.mjs",
     "check:audit": "npm audit --omit=dev --audit-level=high",

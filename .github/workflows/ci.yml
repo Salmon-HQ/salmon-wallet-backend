@@ -73,6 +73,13 @@ jobs:
           node --test scripts/check-architecture.test.mjs
           npm run check:architecture
 
+      # Each feature contract (src/**/*.contract.yaml) against the code, and its
+      # generated page in docs/features/; the fixtures run first.
+      - name: Feature contracts
+        run: |
+          node --test scripts/check-contracts.test.mjs
+          npm run check:contracts
+
       # Zero-width, bidirectional and tag characters in tracked files. The
       # diff view does not draw them, so a reviewer cannot see an instruction
       # written with them, while an agent that loads AGENTS.md reads it. The
