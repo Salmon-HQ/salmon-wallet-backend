@@ -126,10 +126,11 @@ const ORDER_FIX =
 
 const finding = (id, field, what, fix) => `${id} ${field}: ${what}\n  ${fix}`;
 
-/** FR-003: an address (with a scheme, or a host with a path), or a token-shaped run of 20+ with a digit. */
+/** FR-003: an address (a scheme, a host with a path or a query value, credentials before a host), or a token-shaped run of 20+ with a digit. */
 const looksSecret = (text) =>
   text.includes('://') ||
-  /\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\/\S/i.test(text) ||
+  /\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S|\?\S*=)/i.test(text) ||
+  /[^\s:@]+:[^\s@]+@[\w.-]+\.[a-z]{2,}/i.test(text) ||
   [...text.matchAll(/[A-Za-z0-9_+=-]{20,}/g)].some(([run]) => /\d/.test(run));
 
 /**
