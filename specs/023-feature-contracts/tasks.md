@@ -158,3 +158,26 @@ MVP is Phase 8: after it, history has a checked contract and a generated page. P
 ## Follow-up outside this repository (supervisor)
 
 - SOT knowledge base: `03-dev/Backend Hosting and Deployment.md` and `03-dev/Repository Settings Runbook.md` get one line each for the new CI step "Feature contracts" in job `checks` (AGENTS.md "Maintenance triggers", "Change what CI checks"). Not a task here.
+
+## Phase 11: fixes from the two reviews of cfb2a5b
+
+Each fix is test-first: a fixture test that fails, then the code. Gate G plus `npm run -s check:contracts` at the end.
+
+- [x] R01 `kind` accepts only `http` or `job`; any other value is a finding and the contract is judged no further.
+- [x] R02 An error code counts only where the code produces it (an assignment or an object property value), never in a comment or on the right of a comparison. The test that used an array literal is changed with it.
+- [x] R03 Comments are removed from a source before `REQUIRE`, `LITERAL_CALL`, `DYNAMIC_CALL` and `ENV` read it.
+- [x] R04 A provider profile written as a template literal without interpolation is read like a quoted one.
+- [x] R05 From a controller on the path, the walk follows the `require`s whose bound name appears in the handler the route's statement names (`controller.<handler>`); a service only another handler uses stays out. The test that fixed "controllers are not walked" is changed with it.
+- [x] R06 `not-region-gated` reads only the route's own statement and the router's `router.use(… powerupGate(…))`, so an open route in a router that gates another route passes.
+- [x] R07 `serverless.yml` is loaded whole with a js-yaml schema that takes any `!Tag` as opaque; the hand-cut `functions:` slice and its duplicated try/catch go away. Tests: `!Sub` outside and `!Ref` inside `functions:` both load.
+- [x] R08 `looksSecret` also refuses a host with a path (`host.tld/…`) and a token-shaped run of 20 or more characters with a digit. The real contract and the fixtures still pass.
+- [x] R09 Types and nested keys: `summary`, `owner`, `trigger` strings; `networks`, `files`, `errors`, `outsideSystems`, `onFailure`, `uses`, `settings` arrays of the right item type; `cache` and `limits` an object or `none`; known keys only inside `cache`, `outsideSystems[]`, `onFailure[]`, `errors[]`. A contract that fails any of these is not rendered, so `--write` never writes `null`, `undefined` or `[object Object]`.
+- [x] R10 AGENTS.md links to `docs/features/` are read only inside the "API contracts" section.
+- [x] R11 The stale-page finding says the page differs from what the contracts and the code render; a contract with a shape error does not also report its trigger as uncovered or its page as orphaned.
+- [x] R12 The CLI entry test compares real paths (`realpathSync(process.argv[1])`), in `check-contracts.mjs` and `check-architecture.mjs`.
+- [x] R13 The test file removes every temp repository it creates.
+- [x] R14 `render` loses the unused `_chains` parameter and does not load and validate the contracts a second time when `check` already did; `--write` renders once.
+- [x] R15 In the page's "Outside systems" table and in the diagram, a system is "reached from" the file that calls its profile (`budgeted-connection.js` for the public cluster), not from a file that only requires that file.
+- [x] R16 The history contract lists `429 too_many_requests` (the global rate limit in enforce mode, `src/middlewares/rate-limit.js`); the rule for where an error code may be produced covers the rate-limit middleware of a route under the global or `tx` tier.
+- [x] R17 `.gitattributes` gets `docs/features/** text eol=lf`.
+- [x] R18 spec.md says what "not region-gated" is checked against (the route is not behind `powerupGate`), in the edge case and in FR-005; data-model.md and contracts/cli.md follow every change above; `docs/features/` is regenerated.

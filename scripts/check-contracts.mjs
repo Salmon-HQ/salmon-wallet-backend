@@ -21,12 +21,28 @@
  * Usage: node scripts/check-contracts.mjs            (check)
  *        node scripts/check-contracts.mjs --write    (regenerate docs/features/)
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { load } from 'js-yaml';
+import {
+  CORE_SCHEMA,
+  defineMappingTag,
+  defineScalarTag,
+  defineSequenceTag,
+  load,
+  mapTag,
+  seqTag,
+} from 'js-yaml';
 
 import {
   documentedRoutes,
@@ -93,21 +109,105 @@ const REQUIRED = [
 const OPTIONAL = ['uses', 'providerChoice', 'simulation', 'fallbackProvider'];
 /** Contract format versions this check reads (FR-002). */
 const VERSIONS = [1];
+const KINDS = ['http', 'job'];
 const SETTING = /^[A-Z][A-Z0-9_]*$/;
 const REQUIRE = /require\(\s*['"](\.[^'"]+)['"]\s*\)/g;
-const LITERAL_CALL = /providerCall\(\s*['"]([\w-]+)['"]/g;
-const DYNAMIC_CALL = /providerCall\(\s*[^\s'"]/;
+const BOUND_REQUIRE =
+  /(?:const|let|var)\s+(\{[^}]*\}|\w+)\s*=\s*require\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+const LITERAL_CALL = /providerCall\(\s*(['"`])([\w-]+)\1/g;
+const DYNAMIC_CALL = /providerCall\(\s*(?!(['"`])[\w-]+\1)/;
 const ENV = /process\.env(?:\.(\w+)|\[\s*['"](\w+)['"]\s*\])/g;
+/** A string literal (kept) or a comment (dropped); a quote never spans lines outside a template. */
+const STRING_OR_COMMENT =
+  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 const requireFrom = createRequire(import.meta.url);
 const ORDER_FIX =
   'List the files in the order a request passes through them; each one requires the next.';
 
 const finding = (id, field, what, fix) => `${id} ${field}: ${what}\n  ${fix}`;
 
-/** FR-003: an address, or a long token-shaped run with a digit in it. */
+/** FR-003: an address (with a scheme, or a host with a path), or a token-shaped run of 20+ with a digit. */
 const looksSecret = (text) =>
   text.includes('://') ||
-  [...text.matchAll(/[A-Za-z0-9_+=-]{32,}/g)].some(([run]) => /\d/.test(run));
+  /\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\/\S/i.test(text) ||
+  [...text.matchAll(/[A-Za-z0-9_+=-]{20,}/g)].some(([run]) => /\d/.test(run));
+
+/**
+ * R03: the source with its comments removed, so a word in a comment is never read as code.
+ * ponytail: a quote inside a regex literal can hide the rest of its line; parse with acorn
+ * if a file ever loses a require that way.
+ */
+const stripComments = (source) =>
+  source.replace(STRING_OR_COMMENT, (text) => (/^['"`]/.test(text) ? text : ' '));
+const readSource = (root, file) => stripComments(readFileSync(path.join(root, file), 'utf8'));
+
+const isMapping = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string';
+/** R09: each type a contract value can have, and how a finding names it. */
+const TYPES = {
+  text: [isText, 'a string'],
+  number: [Number.isFinite, 'a number'],
+  texts: [(value) => Array.isArray(value) && value.every(isText), 'a list of strings'],
+  mapping: [isMapping, 'a mapping'],
+  mappings: [(value) => Array.isArray(value) && value.every(isMapping), 'a list of mappings'],
+  mappingOrNone: [(value) => value === 'none' || isMapping(value), 'a mapping or none'],
+};
+const FIELD_TYPES = {
+  summary: 'text',
+  owner: 'text',
+  resource: 'text',
+  networks: 'texts',
+  files: 'texts',
+  uses: 'texts',
+  cache: 'mappingOrNone',
+  limits: 'mappingOrNone',
+  errors: 'mappings',
+  outsideSystems: 'mappings',
+  onFailure: 'mappings',
+};
+/** The keys a nested mapping may hold, with their types. */
+const NESTED = {
+  trigger: { function: 'text', schedule: 'text' },
+  cache: { what: 'text', where: 'text', ttlSeconds: 'number', file: 'text' },
+  errors: { status: 'number', code: 'text' },
+  outsideSystems: {
+    name: 'text',
+    profile: 'text',
+    settings: 'texts',
+    file: 'text',
+    through: 'text',
+  },
+  onFailure: { when: 'text', outcome: 'text', errors: 'texts', path: 'texts' },
+};
+
+const typeFindings = (id, contract) => {
+  const types = { ...FIELD_TYPES, trigger: contract.kind === 'job' ? 'mapping' : 'text' };
+  const fix = 'Write the type data-model.md gives this key.';
+  return Object.entries(types)
+    .filter(([field]) => field in contract)
+    .flatMap(([field, type]) => {
+      const value = contract[field];
+      const [ok, what] = TYPES[type];
+      if (!ok(value)) return [finding(id, field, `is not ${what}.`, fix)];
+      const keys = NESTED[field];
+      if (!keys || !(isMapping(value) || Array.isArray(value))) return [];
+      return [value].flat().flatMap((item) =>
+        Object.entries(item).flatMap(([key, inner]) => {
+          if (!(key in keys))
+            return [
+              finding(
+                id,
+                field,
+                `${key} is not a key of ${field}.`,
+                `Keys: ${Object.keys(keys).join(', ')}.`
+              ),
+            ];
+          const [innerOk, innerWhat] = TYPES[keys[key]];
+          return innerOk(inner) ? [] : [finding(id, field, `${key} is not ${innerWhat}.`, fix)];
+        })
+      );
+    });
+};
 
 const strings = (value) =>
   typeof value === 'string'
@@ -163,7 +263,18 @@ const shapeFindings = ({ path: file, contract, error }) => {
           ),
         ]
       : []),
-    ...('owner' in contract && !String(contract.owner ?? '').trim()
+    ...('kind' in contract && !KINDS.includes(contract.kind)
+      ? [
+          finding(
+            id,
+            'kind',
+            `${contract.kind} is not a kind this check knows.`,
+            `Kinds: ${KINDS.join(', ')}.`
+          ),
+        ]
+      : []),
+    ...typeFindings(id, contract),
+    ...(isText(contract.owner) && !contract.owner.trim()
       ? [
           finding(
             id,
@@ -252,7 +363,7 @@ const identityFindings = (root, loaded, all) => {
       );
   }
   const stems = new Set(all.map(({ path: file }) => path.basename(file, SUFFIX)));
-  const pages = new Set([...agents.matchAll(/docs\/features\/([\w-]+)\.md/g)].map((m) => m[1]));
+  const pages = new Set([...section.matchAll(/docs\/features\/([\w-]+)\.md/g)].map((m) => m[1]));
   for (const page of pages) {
     if (!byId.has(page) && !stems.has(page))
       errors.push(
@@ -269,24 +380,58 @@ const identityFindings = (root, loaded, all) => {
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
-/** The repository files a file requires directly (relative requires only). */
-const requiresOf = (root, file) => {
-  const full = path.join(root, file);
-  if (!existsSync(full)) return new Set();
-  return new Set(
-    [...readFileSync(full, 'utf8').matchAll(REQUIRE)]
-      .map((m) => resolveModule(full, m[1]))
+/** Repository paths of the relative requests a file makes. */
+const resolved = (root, file, requests) =>
+  new Set(
+    requests
+      .map((request) => resolveModule(path.join(root, file), request))
       .filter(Boolean)
       .map((target) => path.relative(root, target).split(path.sep).join('/'))
   );
+
+/** The repository files a file requires directly (relative requires only). */
+const requiresOf = (root, file) =>
+  existsSync(path.join(root, file))
+    ? resolved(
+        root,
+        file,
+        [...readSource(root, file).matchAll(REQUIRE)].map((m) => m[1])
+      )
+    : new Set();
+
+/** The text of `name`'s definition: from `const name =` (or `name:`) to the next line that starts a statement. */
+const definition = (source, name) => {
+  const start = source.search(
+    new RegExp(`\\b(?:const|let|var|function)\\s+${name}\\b|\\b${name}\\s*:`)
+  );
+  if (start < 0) return '';
+  const rest = source.slice(start);
+  const end = rest.slice(1).search(/\n(?=[^\s})\]])/);
+  return end < 0 ? rest : rest.slice(0, end + 1);
 };
 
-/** The `functions:` block of serverless.yml alone: the rest holds CloudFormation tags js-yaml refuses (R9). */
-const serverlessFunctions = (root) => {
-  const text = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
-  const block = text.slice(text.search(/^functions:/m)).split(/\n(?=[^\s#])/)[0];
-  return load(block)?.functions ?? {};
+/** R05: what a controller requires for the route's handler: the requires whose bound name the handler uses. */
+const controllerRequires = (root, file, handlers) => {
+  const source = readSource(root, file);
+  const body = handlers.map((name) => definition(source, name)).join('\n');
+  // The handler is not found in this controller: follow every require, as for any other file.
+  if (!body.trim()) return requiresOf(root, file);
+  return resolved(
+    root,
+    file,
+    [...source.matchAll(BOUND_REQUIRE)]
+      .filter(([, names]) => names.match(/\w+/g).some((n) => new RegExp(`\\b${n}\\b`).test(body)))
+      .map((m) => m[2])
+  );
 };
+
+/** Any CloudFormation tag (`!Ref`, `!Sub`, …) loads as its plain value (R07). */
+const OPAQUE = { matchByTagPrefix: true, identify: () => false };
+const SERVERLESS_SCHEMA = CORE_SCHEMA.withTags(
+  defineScalarTag('!', { ...OPAQUE, resolve: (text) => text }),
+  defineSequenceTag('!', { ...seqTag, ...OPAQUE }),
+  defineMappingTag('!', { ...mapTag, ...OPAQUE })
+);
 
 /** Step 4: the trigger exists where the code declares it, and the contract sits next to that file. */
 const triggerFindings = (repo, file, contract) => {
@@ -304,18 +449,7 @@ const triggerFindings = (repo, file, contract) => {
       )
     );
   if (contract.kind === 'job') {
-    let fn;
-    try {
-      fn = repo.functions()[trigger?.function];
-    } catch (error) {
-      return [
-        ...errors,
-        at(
-          `the functions: block of serverless.yml does not load (${error.message.split('\n')[0]}).`,
-          'Keep CloudFormation tags out of functions:.'
-        ),
-      ];
-    }
+    const fn = repo.functions[trigger.function];
     if (!fn)
       return [
         ...errors,
@@ -407,7 +541,7 @@ const fileFindings = (root, contract) => {
           ),
         ];
   };
-  const resource = String(contract.resource);
+  const { resource } = contract;
   return [
     ...chain('files', files),
     ...(resource.startsWith('src/resources/')
@@ -440,36 +574,46 @@ const fileFindings = (root, contract) => {
 
 const repoRequire = (root, file) => requireFrom(path.resolve(root, file));
 
+/** The handler names a route's statement passes (`controller.<handler>`); none for a job. */
+const handlersOf = (routes, contract) => {
+  const route = contract.kind === 'http' && routes.find((r) => r.key === contract.trigger);
+  return route ? [...route.statement.matchAll(/\b(?!router\.)\w+\.(\w+)/g)].map((m) => m[1]) : [];
+};
+
 /**
  * Step 6: every file the feature can run, from each file the contract lists, following
- * relative requires inside src/ (R4). Routers and controllers serve several features, so
- * they are read but not followed; files of a contract named under `uses` are not entered.
+ * relative requires inside src/ (R4). Routers serve several features, so they are read but
+ * not followed; a controller is followed only into what the route's handler uses (R05);
+ * files of a contract named under `uses` are not entered.
  *
- * ponytail: the walk is file-level, so it over-approximates: a file required for one
- * function brings in everything that file requires. Follow only the names a file
- * destructures if that ever adds a profile the feature never calls.
+ * ponytail: below the controller the walk is file-level, so it over-approximates: a file
+ * required for one function brings in everything that file requires. Follow only the
+ * names a file destructures if that ever adds a profile the feature never calls.
  */
-const walk = (root, starts, stop) => {
+const walk = (root, starts, stop, handlers) => {
   const reached = new Set();
   const queue = starts.filter((file) => existsSync(path.join(root, file)));
   while (queue.length) {
     const file = queue.shift();
     if (reached.has(file)) continue;
     reached.add(file);
-    if (/^src\/(routes|controllers)\//.test(file)) continue;
-    for (const next of requiresOf(root, file)) {
-      if (next.startsWith('src/') && !stop.has(next)) queue.push(next);
+    if (file.startsWith('src/routes/')) continue;
+    const next = file.startsWith('src/controllers/')
+      ? controllerRequires(root, file, handlers)
+      : requiresOf(root, file);
+    for (const required of next) {
+      if (required.startsWith('src/') && !stop.has(required)) queue.push(required);
     }
   }
   return [...reached].sort();
 };
 
-/** R3: the literal profiles a file calls, plus, behind a non-literal call, every profile name it holds. */
+/** R3: the literal profiles a (comment-free) source calls, plus, behind a non-literal call, every profile name it holds. */
 const profilesOf = (source, names) => {
-  const found = new Set([...source.matchAll(LITERAL_CALL)].map((m) => m[1]));
+  const found = new Set([...source.matchAll(LITERAL_CALL)].map((m) => m[2]));
   if (!DYNAMIC_CALL.test(source)) return { profiles: found, unreadable: false };
-  const held = [...source.matchAll(/['"]([\w-]+)['"]/g)]
-    .map((m) => m[1])
+  const held = [...source.matchAll(/(['"`])([\w-]+)\1/g)]
+    .map((m) => m[2])
     .filter((n) => names.includes(n));
   for (const name of held) found.add(name);
   return { profiles: found, unreadable: held.length === 0 };
@@ -480,23 +624,23 @@ const settingsRead = (root, files) =>
     files
       .flatMap((file) => [file, ...requiresOf(root, file)])
       .filter((file) => existsSync(path.join(root, file)))
-      .flatMap((file) => [...readFileSync(path.join(root, file), 'utf8').matchAll(ENV)])
+      .flatMap((file) => [...readSource(root, file).matchAll(ENV)])
       .map((m) => m[1] ?? m[2])
   );
 
 /** Every file the contract's walk reaches; `used` are the contracts named under `uses`. */
-const reachedBy = (root, contract, used) => {
+const reachedBy = (root, contract, used, handlers) => {
   const starts = [
     ...list(contract.files),
     contract.resource,
     contract.cache?.file,
     ...list(contract.onFailure).flatMap((failure) => list(failure?.path)),
-  ].filter((file) => typeof file === 'string');
-  return walk(root, starts, new Set(used.flatMap((other) => list(other.files))));
+  ].filter(isText);
+  return walk(root, starts, new Set(used.flatMap((other) => list(other.files))), handlers);
 };
 
 /** Step 7: outside systems against the profiles and clients the walk reaches (FR-005, FR-006, FR-007). */
-const systemFindings = (root, contract, byId, names) => {
+const systemFindings = (root, contract, byId, names, handlers) => {
   const { id } = contract;
   const at = (what, fix) => finding(id, 'outsideSystems', what, fix);
   const uses = list(contract.uses);
@@ -506,11 +650,11 @@ const systemFindings = (root, contract, byId, names) => {
     .map((other) =>
       finding(id, 'uses', `${other} is not a contract.`, 'Name the id of an existing contract.')
     );
-  const reached = reachedBy(root, contract, used);
+  const reached = reachedBy(root, contract, used, handlers);
   const callers = new Map();
   const bare = new Set();
   for (const file of reached) {
-    const source = readFileSync(path.join(root, file), 'utf8');
+    const source = readSource(root, file);
     if (opensBareClient(source)) bare.add(file);
     const { profiles, unreadable } = profilesOf(source, names);
     if (unreadable)
@@ -576,8 +720,11 @@ const BUILDER = 'src/services/solana/powerups/unsigned-transaction-builder.js';
 const ERROR_HANDLER = 'src/middlewares/error-handler.js';
 const STAGES = 'src/network-capabilities';
 
-const holdsLiteral = (source, text) =>
-  ['"', "'", '`'].some((q) => source.includes(`${q}${text}${q}`));
+const RATE_LIMIT = 'src/middlewares/rate-limit.js';
+
+/** R02: the code is assigned (`= 'x'`) or a property or branch value (`: 'x'`, `? 'x'`); never compared. */
+const produces = (source, code) =>
+  new RegExp(`(?:(?:^|[^=!<>])=|[:?])\\s*(['"\`])${code.replace(/\W/g, '\\$&')}\\1`).test(source);
 
 /** The trigger is under an `app.use('<prefix>', txRateLimit)` of src/index.js (R7). */
 const underTxLimit = (root, trigger) => {
@@ -594,14 +741,16 @@ const valueFindings = (root, repo, contract, reached) => {
   const errors = [];
   const add = (field, what, fix) => errors.push(finding(id, field, what, fix));
 
-  const sources = [...reached, ERROR_HANDLER]
+  // R16: every route passes the rate-limit middleware of its tier, which answers 429 in enforce mode.
+  const limiter = contract.kind === 'http' && ['global', 'tx'].includes(contract.limits?.rateLimit);
+  const sources = [...reached, ERROR_HANDLER, ...(limiter ? [RATE_LIMIT] : [])]
     .filter((file) => existsSync(path.join(root, file)))
-    .map((file) => readFileSync(path.join(root, file), 'utf8'));
-  const codes = list(contract.errors).map((error) => error?.code);
-  for (const code of codes.filter((c) => !sources.some((source) => holdsLiteral(source, c))))
+    .map((file) => readSource(root, file));
+  const codes = list(contract.errors).map((error) => error.code);
+  for (const code of codes.filter((c) => !sources.some((source) => produces(source, c))))
     add(
       'errors',
-      `code ${code} is not produced by the files this feature reaches or by ${ERROR_HANDLER}.`,
+      `code ${code} is not produced (assigned or a property value) by the files this feature reaches, ${ERROR_HANDLER} or ${RATE_LIMIT}.`,
       'Remove it, or name the code the code produces.'
     );
   for (const code of list(contract.onFailure).flatMap((failure) => list(failure?.errors)))
@@ -629,9 +778,10 @@ const valueFindings = (root, repo, contract, reached) => {
 
   const route = contract.kind === 'http' && repo.routes.find((r) => r.key === contract.trigger);
   if (route) {
-    const router = readFileSync(path.join(root, route.file), 'utf8');
     if (availability === 'not-region-gated') {
-      if (`${route.statement}${router}`.includes('powerupGate('))
+      // R06: the route's own statement, or a router.use that gates every route of the router.
+      const gatesAll = /\brouter\.use\([^;]*\bpowerupGate\(/.test(readSource(root, route.file));
+      if (gatesAll || route.statement.includes('powerupGate('))
         add(
           'availability',
           `${route.file} puts the route behind powerupGate, so it is region-gated.`,
@@ -736,16 +886,9 @@ const uncoveredFindings = (repo, all, uncovered) => {
     .map((contract) =>
       contract.kind === 'job' ? `job ${contract.trigger?.function}` : contract.trigger
     );
-  let jobs;
-  try {
-    jobs = Object.entries(repo.functions())
-      .filter(([, fn]) => list(fn?.events).some((event) => event?.schedule))
-      .map(([name]) => `job ${name}`);
-  } catch (error) {
-    return [
-      `uncovered trigger: the functions: block of serverless.yml does not load (${error.message.split('\n')[0]}).\n  Keep CloudFormation tags out of functions:.`,
-    ];
-  }
+  const jobs = Object.entries(repo.functions)
+    .filter(([, fn]) => list(fn?.events).some((event) => event?.schedule))
+    .map(([name]) => `job ${name}`);
   const found = [...new Set([...repo.routes.map((route) => route.key), ...jobs])]
     .filter((key) => !covered.includes(key))
     .sort();
@@ -758,34 +901,57 @@ const uncoveredFindings = (repo, all, uncovered) => {
   );
 };
 
-export const check = (root, chains, lists = {}) => {
+/** Contracts that pass step 1, the only ones judged further and rendered. */
+const validContracts = (root) =>
+  loadContracts(root).filter((loaded) => !shapeFindings(loaded).length);
+
+/** The findings and the rendered pages, so `--write` renders once (R14). */
+const run = (root, chains, lists = {}) => {
   const all = loadContracts(root);
   const shapes = all.map(shapeFindings);
-  const loaded = all.filter((_, i) => shapes[i].length === 0);
+  const loaded = all.filter((_, i) => !shapes[i].length);
   const repo = {
     routes: routeTable(root, chains),
     documented: documentedRoutes(root).map(shape),
-    functions: () => (repo.loadedFunctions ??= serverlessFunctions(root)),
+    functions: {},
   };
+  const errors = shapes.flat();
+  try {
+    const yml = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
+    repo.functions = load(yml, { schema: SERVERLESS_SCHEMA })?.functions ?? {};
+  } catch (error) {
+    errors.push(
+      `serverless.yml: does not load (${error.message.split('\n')[0]}).\n  Fix its YAML syntax.`
+    );
+  }
   const byId = new Map(loaded.map(({ contract }) => [contract.id, contract]));
-  const { PROVIDER_NAMES: names } = repoRequire(root, 'src/infrastructure/providers/profiles.js');
-  return [
-    ...shapes.flat(),
+  const { PROVIDER_NAMES: names } = repoRequire(root, PROFILES);
+  errors.push(
     ...loaded.flatMap(({ contract }) => secretFindings(contract)),
     ...identityFindings(root, loaded, all),
     ...loaded.flatMap(({ path: file, contract }) => {
-      const { errors, reached } = systemFindings(root, contract, byId, names);
+      const handlers = handlersOf(repo.routes, contract);
+      const systems = systemFindings(root, contract, byId, names, handlers);
       return [
         ...triggerFindings(repo, file, contract),
         ...fileFindings(root, contract),
-        ...errors,
-        ...valueFindings(root, repo, contract, reached),
+        ...systems.errors,
+        ...valueFindings(root, repo, contract, systems.reached),
       ];
-    }),
+    })
+  );
+  // R11: a contract that fails step 1 is not rendered, so the index, its page and the
+  // trigger it covers wait until it loads.
+  if (loaded.length < all.length) return { errors, rendered: new Map() };
+  const rendered = render(root, chains, loaded, repo.routes);
+  errors.push(
     ...uncoveredFindings(repo, all, lists.uncovered ?? UNCOVERED_TRIGGERS),
-    ...generatedFindings(root, render(root, chains)),
-  ];
+    ...generatedFindings(root, rendered)
+  );
+  return { errors, rendered };
 };
+
+export const check = (root, chains, lists = {}) => run(root, chains, lists).errors;
 
 const FEATURES = 'docs/features';
 const PROFILES = 'src/infrastructure/providers/profiles.js';
@@ -797,7 +963,7 @@ const CANNOT_JUDGE = [
   'The HTTP status of each error pair, and that the list of errors is complete.',
   'What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).',
   'Page sizes, paging and every limit other than the rate-limit tier.',
-  'That the walk hides nothing: it follows whole files and stops at routers, controllers and the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).',
+  'That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).',
 ];
 
 /** A Markdown table cell: no pipe ends it early, no newline breaks the row. */
@@ -867,17 +1033,21 @@ const facts = (contract) => {
 };
 
 /** One contract's page and index row (data-model.md "Generated page", R12). */
-const page = (root, file, contract, byId, names) => {
+const page = (root, file, contract, byId, names, handlers) => {
   const sources = new Map();
   const source = (f) => {
-    if (!sources.has(f)) sources.set(f, readFileSync(path.join(root, f), 'utf8'));
+    if (!sources.has(f)) sources.set(f, readSource(root, f));
     return sources.get(f);
   };
   const reaches = new Map();
   const reachOf = (f) => {
-    if (!reaches.has(f)) reaches.set(f, walk(root, [f], new Set()));
+    if (!reaches.has(f)) reaches.set(f, walk(root, [f], new Set(), handlers));
     return reaches.get(f);
   };
+  const used = list(contract.uses)
+    .map((other) => byId.get(other))
+    .filter(Boolean);
+  const reached = reachedBy(root, contract, used, handlers);
   const systems = [
     ...list(contract.outsideSystems).map((system) => ({ ...system, via: system.through })),
     ...list(contract.uses).flatMap((other) =>
@@ -896,7 +1066,9 @@ const page = (root, file, contract, byId, names) => {
         : profilesOf(source(f), names).profiles.has(system.profile);
   /** The deepest file of a chain whose walk reaches the system (R12). */
   const deepest = (chain, system) =>
-    [...chain].reverse().find((f) => reachOf(f).some((reached) => hits(system, reached)));
+    [...chain].reverse().find((f) => reachOf(f).some((other) => hits(system, other)));
+  /** R15: the reached files that call the system's profile (or open its client). */
+  const callers = (system) => reached.filter((f) => hits(system, f));
 
   const files = list(contract.files);
   const failures = list(contract.onFailure);
@@ -941,24 +1113,27 @@ const page = (root, file, contract, byId, names) => {
                 ? `  ${node(chain[0])} -.->|${label(failures[c - 1].when)}| ${node(f)}`
                 : `  ${node(chain[i])} --> ${node(f)}`
             )),
-      ...systems.flatMap((system, i) => {
-        const from = deepest(chain, system);
-        if (!from) return [];
-        return system.via
-          ? [`  ${node(from)} -.->|${label(`via ${system.via}`)}| s${i}`]
-          : [`  ${node(from)} --> s${i}`];
-      }),
     ]),
+    // A system hangs off the drawn file that calls it; when no drawn file does, off the
+    // deepest drawn file of each chain whose walk reaches it.
+    ...systems.flatMap((system, i) => {
+      const drawn = callers(system).filter((f) => ids.has(f));
+      const from = drawn.length
+        ? drawn
+        : chains.map((chain) => deepest(chain, system)).filter(Boolean);
+      return from.map((f) =>
+        system.via
+          ? `  ${node(f)} -.->|${label(`via ${system.via}`)}| s${i}`
+          : `  ${node(f)} --> s${i}`
+      );
+    }),
     ...failures.flatMap((failure, i) =>
       failure?.errors ? [`  ${node(answering)} -.->|${label(failure.when)}| e${i}`] : []
     ),
     `  ${node(answering)} --> r0`,
   ];
 
-  const used = list(contract.uses)
-    .map((other) => byId.get(other))
-    .filter(Boolean);
-  const bare = reachedBy(root, contract, used).filter((f) => opensBareClient(source(f)));
+  const bare = reached.filter((f) => opensBareClient(source(f)));
   const declaredBare = new Map(
     list(contract.outsideSystems)
       .filter((system) => system?.profile === 'none')
@@ -998,7 +1173,9 @@ const page = (root, file, contract, byId, names) => {
         system.name,
         system.profile === 'none' ? `none, ${code(system.file)}` : code(system.profile),
         list(system.settings).map(code).join(', ') || 'none',
-        code(deepest(files, system) ?? 'not reached'),
+        (callers(system).length ? callers(system) : [deepest(files, system) ?? 'not reached'])
+          .map(code)
+          .join(', '),
         system.via ?? '-',
       ])
     ),
@@ -1050,9 +1227,16 @@ const page = (root, file, contract, byId, names) => {
   return { text, index };
 };
 
-/** Every generated file, by repository path: one page per valid contract and the index (FR-009). */
-export const render = (root, _chains) => {
-  const loaded = loadContracts(root).filter((loadedFile) => !shapeFindings(loadedFile).length);
+/**
+ * Every generated file, by repository path: one page per valid contract and the index (FR-009).
+ * `chains` gives the routes, whose handlers bound the walk through a controller (R05).
+ */
+export const render = (
+  root,
+  chains,
+  loaded = validContracts(root),
+  routes = routeTable(root, chains)
+) => {
   const out = new Map();
   if (!loaded.length) return out;
   const byId = new Map(loaded.map(({ contract }) => [contract.id, contract]));
@@ -1060,9 +1244,10 @@ export const render = (root, _chains) => {
   const rows = [];
   const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   for (const { path: file, contract } of [...loaded].sort((a, b) =>
-    byText(String(a.contract.id), String(b.contract.id))
+    byText(a.contract.id, b.contract.id)
   )) {
-    const { text, index } = page(root, file, contract, byId, names);
+    const handlers = handlersOf(routes, contract);
+    const { text, index } = page(root, file, contract, byId, names, handlers);
     out.set(`${FEATURES}/${contract.id}.md`, text);
     rows.push(index);
   }
@@ -1103,7 +1288,7 @@ const generatedFindings = (root, rendered) => {
     if (!existsSync(full)) errors.push(`generated: ${file} is missing.\n  ${regenerate}`);
     else if (readFileSync(full, 'utf8') !== text)
       errors.push(
-        `generated: ${file} differs from its contract.\n  ${regenerate} Never edit a generated page by hand.`
+        `generated: ${file} differs from what the contracts and the code render.\n  ${regenerate} Never edit a generated page by hand.`
       );
   }
   for (const file of featureFiles(root).filter((f) => !rendered.has(f)))
@@ -1114,20 +1299,20 @@ const generatedFindings = (root, rendered) => {
 };
 
 const self = fileURLToPath(import.meta.url);
-if (process.argv[1] === self) {
+// R12: a symlink to this file runs it too.
+if (process.argv[1] && realpathSync(process.argv[1]) === self) {
   const write = process.argv.includes('--write');
   const root = path.resolve(path.dirname(self), '..');
   const { BLOCKCHAINS } = repoRequire(root, 'src/constants/blockchains.js');
-  const errors = check(root, BLOCKCHAINS).filter(
-    (error) => !write || !error.startsWith('generated:')
-  );
+  const result = run(root, BLOCKCHAINS);
+  const errors = result.errors.filter((error) => !write || !error.startsWith('generated:'));
   if (errors.length) {
     console.error(errors.join('\n'));
     console.error(`\ncontracts: ${errors.length} finding(s)${write ? ', nothing written' : ''}.`);
     process.exit(1);
   }
   if (write) {
-    const rendered = render(root, BLOCKCHAINS);
+    const { rendered } = result;
     for (const file of featureFiles(root).filter((f) => !rendered.has(f)))
       rmSync(path.join(root, file));
     for (const [file, text] of rendered) {

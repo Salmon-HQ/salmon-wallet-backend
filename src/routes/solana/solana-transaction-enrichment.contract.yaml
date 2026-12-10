@@ -63,6 +63,8 @@ onFailure:
 errors:
   - status: 400
     code: bad_request
+  - status: 429
+    code: too_many_requests
   - status: 503
     code: request_budget_exhausted
   - status: 503

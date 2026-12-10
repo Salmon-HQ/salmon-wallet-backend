@@ -27,13 +27,13 @@ flowchart TD
   r0(["shaped by src/resources/solana/solana-transaction-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4 --> n5 --> n6
   n2 -.-> c0
-  n6 --> s0
-  n5 --> s1
-  n3 -.->|"via solana-fungible-token-catalog"| s2
-  n3 -.->|"via solana-nft-listing"| s3
   n3 -.->|"Any other failure of the enriched read, or a network Triton does not host."| n7
   n7 --> s0
+  n6 --> s0
+  n5 --> s0
   n7 --> s1
+  n3 -.->|"via solana-fungible-token-catalog"| s2
+  n3 -.->|"via solana-nft-listing"| s3
   n2 -.->|"The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open."| e0
   n2 --> r0
 ```
@@ -68,10 +68,10 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | System | Profile | Settings | Reached from | Via |
 | --- | --- | --- | --- | --- |
-| Triton One | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/parser/triton-rpc.js` | - |
-| Public Solana cluster | `solana-public` | none | `src/services/solana/providers/triton-provider.js` | - |
-| CoinGecko (token catalog) | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/services/solana/solana-transaction-service.js` | solana-fungible-token-catalog |
-| NFT metadata hosts (the address each NFT names for its off-chain document) | none, `src/repositories/solana/nft-metadata-repository.js` | none | `src/services/solana/solana-transaction-service.js` | solana-nft-listing |
+| Triton One | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js`, `src/services/solana/token-metadata-service.js` | - |
+| Public Solana cluster | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
+| CoinGecko (token catalog) | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/services/shared/coingecko-service.js` | solana-fungible-token-catalog |
+| NFT metadata hosts (the address each NFT names for its off-chain document) | none, `src/repositories/solana/nft-metadata-repository.js` | none | `src/repositories/solana/nft-metadata-repository.js` | solana-nft-listing |
 
 ## On failure
 
@@ -84,6 +84,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | Status | Code |
 | --- | --- |
 | 400 | `bad_request` |
+| 429 | `too_many_requests` |
 | 503 | `request_budget_exhausted` |
 | 503 | `upstream_rate_limited` |
 | 503 | `upstream_unavailable` |
@@ -106,4 +107,4 @@ A file is listed here because a file on the feature's path imports it; the featu
 - The HTTP status of each error pair, and that the list of errors is complete.
 - What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).
 - Page sizes, paging and every limit other than the rate-limit tier.
-- That the walk hides nothing: it follows whole files and stops at routers, controllers and the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, test } from 'node:test';
 
 import { dump } from 'js-yaml';
@@ -41,7 +50,10 @@ const AGENTS = (bullets) =>
 const THING_BULLET = '- `thing-feature` — shows one thing. [flow](docs/features/thing-feature.md)';
 
 let root;
-afterEach(() => root && rmSync(root, { recursive: true, force: true }));
+const roots = [];
+afterEach(() => {
+  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 /**
  * One minimal valid repository. `files` adds to it or replaces a file; `contracts` maps a
@@ -49,6 +61,7 @@ afterEach(() => root && rmSync(root, { recursive: true, force: true }));
  */
 const repo = (files = {}, contracts = { [CONTRACT_PATH]: contract() }) => {
   root = mkdtempSync(path.join(tmpdir(), 'contracts-'));
+  roots.push(root);
   const all = {
     'AGENTS.md': AGENTS(THING_BULLET),
     'src/index.js':
@@ -147,6 +160,46 @@ test('a token-shaped value is a finding (SC-006)', () => {
   assertFinding(errors, 'thing-feature', 'summary', 'looks like a URL or a credential');
 });
 
+test('a host with a path and a 20-character token-shaped run are findings (FR-003)', () => {
+  for (const name of ['Cluster at example.test/abc123-fake', 'Key 9f3a1c2e77b04c1da5e2']) {
+    const outsideSystems = [system({ name })];
+    const errors = findings({}, { [CONTRACT_PATH]: contract({ outsideSystems }) });
+    assertFinding(errors, 'thing-feature', 'outsideSystems', 'looks like a URL or a credential');
+  }
+});
+
+test('a kind other than http or job is a finding, and the contract is judged no further', () => {
+  const availability = { capability: 'swap' };
+  const errors = findings(
+    {},
+    { [CONTRACT_PATH]: contract({ kind: 'route', limits: { rateLimit: 'tx' }, availability }) }
+  );
+  assertFinding(errors, 'thing-feature', 'kind', 'route is not');
+  assert.equal(errors.length, 1, errors.join('\n'));
+});
+
+test('a value of the wrong type or an unknown nested key is a finding, and the contract is not rendered', () => {
+  const cases = [
+    ['cache', { cache: { what: 'x', where: 'y', ttlSecond: 15 } }, 'ttlSecond'],
+    ['summary', { summary: null }, 'not'],
+    ['owner', { owner: { a: 1 } }, 'not'],
+    ['cache', { cache: 'x' }, 'not'],
+    ['uses', { uses: 'x' }, 'not'],
+    ['files', { files: [null] }, 'not'],
+    ['limits', { limits: null }, 'not'],
+    ['networks', { networks: [1] }, 'not'],
+    ['errors', { errors: [{ status: 500, code: 'server_error', why: 'x' }] }, 'why'],
+    ['onFailure', { onFailure: [{ when: 'x', outcome: 'y', errors: 'z' }] }, 'errors'],
+    ['outsideSystems', { outsideSystems: [system({ settings: 'ALPHA_URL' })] }, 'settings'],
+    ['trigger', { trigger: { function: 'x' } }, 'not'],
+  ];
+  for (const [field, overrides, what] of cases) {
+    const errors = findings({}, { [CONTRACT_PATH]: contract(overrides) });
+    assertFinding(errors, 'thing-feature', field, what);
+    assert.ok(!render(root, []).has('docs/features/thing-feature.md'), field);
+  }
+});
+
 test('a setting that is not an upper-case variable name is a finding', () => {
   const outsideSystems = [{ name: 'Alpha', profile: 'alpha', settings: ['alpha_url'] }];
   const errors = findings({}, { [CONTRACT_PATH]: contract({ outsideSystems }) });
@@ -183,6 +236,14 @@ test('an AGENTS.md link to a page with no contract is a finding', () => {
   const bullets = `${THING_BULLET}\n- \`other\` — [flow](docs/features/other.md)`;
   const errors = findings({ 'AGENTS.md': AGENTS(bullets) });
   assertFinding(errors, 'other', 'id', 'docs/features/other\\.md');
+});
+
+test('an AGENTS.md link to docs/features/ outside "API contracts" is not judged', () => {
+  const agents = AGENTS(THING_BULLET).replace(
+    '## API contracts',
+    'Generated pages: [index](docs/features/README.md).\n\n## API contracts'
+  );
+  assert.deepEqual(findings({ 'AGENTS.md': agents }), []);
 });
 
 test('a trigger that is no route is a finding', () => {
@@ -284,6 +345,14 @@ test('a job contract that agrees with serverless.yml loads past a !Sub tag outsi
   assert.deepEqual(jobFindings(SERVERLESS()), []);
 });
 
+test('serverless.yml loads with a CloudFormation tag inside functions', () => {
+  const serverless = SERVERLESS().replace(
+    '    events:',
+    '    environment:\n      QUEUE_URL: !Ref TokensQueue\n    events:'
+  );
+  assert.deepEqual(jobFindings(serverless), []);
+});
+
 test('a job whose function is missing, whose rate differs or whose handler is elsewhere is a finding', () => {
   assertFinding(
     jobFindings(SERVERLESS(), { function: 'ghostJob', schedule: 'rate(1 hour)' }),
@@ -356,16 +425,49 @@ test('a non-literal providerCall with no profile name in the file is a finding',
   );
 });
 
-test('code reachable only through a router or a controller is not walked', () => {
+/** The controller with a second handler, `stake`, that uses a beta-calling service the route's handler may use. */
+const twoHandlers = (show) => ({
+  [ROUTER]:
+    "require('./other-router');\nconst controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', safe(controller.show));\n",
+  'src/routes/shared/other-router.js': "require('../../services/shared/stake-service');\n",
+  [CONTROLLER]: `const stakeService = require('../../services/shared/stake-service');\nconst service = require('../../services/shared/thing-service');\nconst resource = require('../../resources/shared/thing-resource');\n\nconst show = async () => {\n  ${show}\n};\n\nconst stake = () => stakeService.list();\n\nmodule.exports = { show, stake };\n`,
+  'src/services/shared/stake-service.js': "providerCall('beta', () => fetch(url));\n",
+});
+
+test('a router is not walked, and a controller only into what the route handler uses', () => {
+  assert.deepEqual(findings(twoHandlers('return resource(service.get());')), []);
+  assertFinding(
+    findings(twoHandlers('return resource(service.get(), stakeService.list());')),
+    'thing-feature',
+    'outsideSystems',
+    'stake-service\\.js calls provider profile "beta"'
+  );
+});
+
+test('comments do not count as requires, provider calls or settings read', () => {
   const files = {
-    [ROUTER]:
-      "require('./other-router');\nconst controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', safe(controller.show));\n",
-    'src/routes/shared/other-router.js': "require('../../services/shared/stake-service');\n",
-    [CONTROLLER]:
-      "require('../../services/shared/stake-service');\nconst service = require('../../services/shared/thing-service');\nconst resource = require('../../resources/shared/thing-resource');\n",
-    'src/services/shared/stake-service.js': "providerCall('beta', () => fetch(url));\n",
+    [SERVICE]:
+      "// require('../../infrastructure/beta-client');\n/* providerCall() later, process.env.ALPHA_KEY */\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n",
+    'src/infrastructure/beta-client.js': "providerCall('beta', () => fetch(url));\n",
   };
   assert.deepEqual(findings(files), []);
+  const contracts = withSystems([system({ settings: ['ALPHA_URL', 'ALPHA_KEY'] })]);
+  assertFinding(
+    findings(files, contracts),
+    'thing-feature',
+    'outsideSystems',
+    'setting ALPHA_KEY is not read'
+  );
+});
+
+test('a profile written as a template literal without interpolation is read', () => {
+  const files = serviceRequires('beta-client', 'providerCall(`beta`, () => fetch(url));\n');
+  assertFinding(
+    findings(files),
+    'thing-feature',
+    'outsideSystems',
+    'beta-client\\.js calls provider profile "beta"'
+  );
 });
 
 test('a declared profile that is not in PROVIDER_NAMES is a finding', () => {
@@ -449,10 +551,10 @@ test('a uses id with no contract is a finding', () => {
 });
 
 /** The findings for one field when the contract carries `overrides`. */
-const fieldFindings = (overrides, files = {}) =>
-  findings(files, { [CONTRACT_PATH]: contract(overrides) });
+const fieldFindings = (overrides, files = {}, uncovered = []) =>
+  findings(files, { [CONTRACT_PATH]: contract(overrides) }, uncovered);
 
-test('an error code must be a literal in the reached code or in the error handler', () => {
+test('an error code must be produced (assigned or a property value) in the reached code or the error handler', () => {
   const errors = [
     { status: 500, code: 'server_error' },
     { status: 503, code: 'not_a_code' },
@@ -464,10 +566,38 @@ test('an error code must be a literal in the reached code or in the error handle
     'code not_a_code is not produced'
   );
 
-  const onlyInHandler = {
-    'src/middlewares/error-handler.js': "const codes = ['server_error', 'not_a_code'];\n",
+  const handler = (source) => ({ 'src/middlewares/error-handler.js': source });
+  const produced = "const code = 'server_error';\nres.json({ error: 'not_a_code' });\n";
+  assert.deepEqual(fieldFindings({ errors }, handler(produced)), []);
+
+  for (const notProduced of [
+    "const codes = ['server_error', 'not_a_code'];\n",
+    "const code = 'server_error';\nif (error.code === 'not_a_code') retry();\n",
+    "const code = 'server_error';\n// error: 'not_a_code'\n",
+  ])
+    assertFinding(
+      fieldFindings({ errors }, handler(notProduced)),
+      'thing-feature',
+      'errors',
+      'code not_a_code is not produced'
+    );
+});
+
+test('a 429 too_many_requests is produced by the rate-limit middleware of a route with a tier', () => {
+  const errors = [
+    { status: 500, code: 'server_error' },
+    { status: 429, code: 'too_many_requests' },
+  ];
+  assertFinding(
+    fieldFindings({ errors }),
+    'thing-feature',
+    'errors',
+    'code too_many_requests is not produced'
+  );
+  const limiter = {
+    'src/middlewares/rate-limit.js': "res.status(429).json({ error: 'too_many_requests' });\n",
   };
-  assert.deepEqual(fieldFindings({ errors }, onlyInHandler), []);
+  assert.deepEqual(fieldFindings({ errors }, limiter), []);
 });
 
 test('an onFailure error code missing from errors is a finding', () => {
@@ -502,6 +632,19 @@ const TABLE = {
 test('not-region-gated is a finding when the route or its router has powerupGate', () => {
   const errors = fieldFindings({}, { [ROUTER]: GATED_ROUTER('swap'), ...TABLE });
   assertFinding(errors, 'thing-feature', 'availability', 'powerupGate');
+
+  const whole = `const powerupGate = require('../../middlewares/powerup-gate');\nrouter.use(powerupGate('swap'));\n${GATED_ROUTER('swap').split('\n')[0]}\nrouter.get('/thing/:id', safe(controller.show));\n`;
+  assertFinding(
+    fieldFindings({}, { [ROUTER]: whole, ...TABLE }),
+    'thing-feature',
+    'availability',
+    'powerupGate'
+  );
+});
+
+test('an open route in a router that gates another route is not region-gated', () => {
+  const router = `const powerupGate = require('../../middlewares/powerup-gate');\n${GATED_ROUTER('swap').replace("'/thing/:id'", "'/swap'")}router.get('/thing/:id', safe(controller.show));\n`;
+  assert.deepEqual(fieldFindings({}, { [ROUTER]: router, ...TABLE }, ['GET /v1/swap']), []);
 });
 
 test('a capability needs powerupGate on the route and a row in the availability table', () => {
@@ -678,7 +821,7 @@ test('the page has its sections in order, a Mermaid flowchart, check/reviewer ma
   assert.match(text.split('## What the check cannot judge')[1], /\n- \S/);
 });
 
-test('the diagram quotes every label and draws a system from the deepest listed file that reaches it', () => {
+test('the diagram quotes every label and draws a system from the listed file that calls its profile', () => {
   const outsideSystems = [{ name: 'Alpha "fast" (main) {x}', profile: 'alpha', settings: [] }];
   const text = page({}, { [CONTRACT_PATH]: contract({ outsideSystems }) });
   const diagram = text.split('```mermaid\n')[1].split('```')[0];
@@ -687,6 +830,25 @@ test('the diagram quotes every label and draws a system from the deepest listed 
   assert.ok(!/n[12] --> s0/.test(diagram), diagram);
   for (const line of diagram.split('\n').filter((l) => /^ {2}\w+[[({]/.test(l)))
     assert.match(line, /^ {2}\w+[[({/]+"[^"]*"[\])}/]+$/, line);
+});
+
+test('a system is reached from the file that calls its profile, in the table and in the diagram', () => {
+  const client = 'src/infrastructure/alpha-client.js';
+  const files = {
+    [SERVICE]: `require('../../infrastructure/alpha-client');\nmodule.exports = { get: () => 1 };\n`,
+    [client]: "providerCall('alpha', () => fetch(process.env.ALPHA_URL));\n",
+  };
+  const reachedFrom = (text) => text.match(/\| Alpha \| `alpha` \| [^|]+ \| ([^|]+) \|/)[1];
+  const diagram = (text) => text.split('```mermaid\n')[1].split('```')[0];
+
+  const unlisted = page(files);
+  assert.equal(reachedFrom(unlisted), `\`${client}\``);
+  assert.match(diagram(unlisted), /\n {2}n3 --> s0\n/);
+
+  const onFailure = [{ when: 'Alpha is slow.', outcome: 'Retried.', path: [SERVICE, client] }];
+  const listed = page(files, { [CONTRACT_PATH]: contract({ onFailure }) });
+  assert.match(diagram(listed), /\n {2}n4 --> s0\n/);
+  assert.ok(!/n3 --> s0/.test(diagram(listed)), diagram(listed));
 });
 
 test('the bare-client list says a file is there because the path imports it, not because the feature calls it', () => {
@@ -745,9 +907,29 @@ const assertGenerated = (errors, file, what) =>
 
 test('a stale page and a hand-edited page differ from their contract', () => {
   const stale = generated(() => write(CONTRACT_PATH, contract({ summary: 'Shows two things.' })));
-  assertGenerated(stale, PAGE, 'differs from its contract');
+  assertGenerated(stale, PAGE, 'differs from what the contracts and the code render');
   const edited = generated(() => appendFileSync(path.join(root, PAGE), 'A note.\n'));
-  assertGenerated(edited, PAGE, 'differs from its contract');
+  assertGenerated(edited, PAGE, 'differs from what the contracts and the code render');
+});
+
+test('a contract with a shape error reports neither its trigger as uncovered nor its page', () => {
+  const errors = generated(() => write(CONTRACT_PATH, contract({ sumary: 'Typo.' })));
+  assert.deepEqual(
+    errors.map((error) => error.split(':')[0]),
+    ['thing-feature sumary'],
+    errors.join('\n')
+  );
+});
+
+test('the command runs when started through a symlink', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'contracts-link-'));
+  roots.push(dir);
+  for (const script of ['check-contracts.mjs', 'check-architecture.mjs']) {
+    const link = path.join(dir, script);
+    symlinkSync(fileURLToPath(new URL(script, import.meta.url)), link);
+    const { stdout, stderr } = spawnSync(process.execPath, [link], { encoding: 'utf8' });
+    assert.match(`${stdout}${stderr}`, /^(contracts|architecture): /m, script);
+  }
 });
 
 test('a missing page and a page with no contract are findings', () => {

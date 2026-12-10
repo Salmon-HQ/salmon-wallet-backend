@@ -75,7 +75,7 @@ An agent asked "which features call CoinGecko?" or "what is offered on devnet?" 
 
 ### Edge Cases
 
-- A feature not offered by country or platform (transaction history is not in the availability table): the contract says so explicitly, and the check confirms the availability table has no row for it, so "not region-gated" is a checked fact, not an omission.
+- A feature not offered by country or platform (transaction history is not in the availability table): the contract says so explicitly, and the check confirms the route is not behind `powerupGate` (the region gate), neither in its own route statement nor through a `router.use` of its router, so "not region-gated" is a checked fact, not an omission. An open route in a router that gates another route stays not region-gated.
 - A feature that is region-gated: the contract names its capability row and never copies countries or providers out of the table; the page links to the table as the source.
 - A credential or URL field holding a value instead of a setting name (a token, a URL with a key in it): the check refuses it, whatever the field.
 - A provider reached through another feature's code (history decorates tokens through the token catalog and the on-chain metadata reader): see FR-007.
@@ -96,8 +96,8 @@ An agent asked "which features call CoinGecko?" or "what is offered on devnet?" 
   - the trigger is not a route in `src/routes` and a path in `docs/openapi.yaml` (or, for a job, a function in `serverless.yml` with that handler and that schedule);
   - a file in `files` or `resource` does not exist, or a file in the chain does not reach the next one;
   - a provider profile in `outsideSystems` is not in the profile table, or a setting name is not read by the code of that system;
-  - an error code is not produced by the chain or by the shared resilience layer;
-  - a network is not one the repository declares, or a declared stage switch or availability row does not exist (or, for "not region-gated", does exist);
+  - an error code is not produced (assigned, or the value of an object property; a comparison or a comment does not count) by the code the feature reaches, the error handler, or the rate-limit middleware of its tier;
+  - a network is not one the repository declares, or a declared stage switch or availability row does not exist, or a route marked "not region-gated" is behind `powerupGate` (on its own statement or through a `router.use` of its router);
   - a declared transaction's programs differ from its registry entry;
   - the id is not in AGENTS.md "API contracts".
 - **FR-006**: The check fails when the files a feature reaches call a provider profile its contract does not declare ("no undeclared provider").

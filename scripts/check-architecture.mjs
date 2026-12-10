@@ -24,7 +24,7 @@
  *
  * Usage: node scripts/check-architecture.mjs
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -255,7 +255,8 @@ export const check = (root, chains, lists = {}) => {
   ];
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// A symlink to this file runs it too.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const { BLOCKCHAINS } = createRequire(import.meta.url)(
     path.join(root, 'src', 'constants', 'blockchains.js')

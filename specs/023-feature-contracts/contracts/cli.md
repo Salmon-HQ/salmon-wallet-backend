@@ -18,14 +18,14 @@ contracts: no finding (1 contract, 26 uncovered triggers left)
 
 ## Exported functions (for the test suite)
 
-| Function                          | Returns                                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------- |
-| `loadContracts(root)`             | `[{ path, contract }]`, sorted by path; YAML errors become findings                     |
-| `check(root, chains, lists = {})` | array of finding strings; `lists.uncovered` overrides `UNCOVERED_TRIGGERS` for fixtures |
-| `render(root, chains)`            | `Map<relativePath, content>` of every generated file                                    |
-| `UNCOVERED_TRIGGERS`              | the list in data-model.md                                                               |
+| Function                          | Returns                                                                                                                          |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `loadContracts(root)`             | `[{ path, contract }]`, sorted by path; YAML errors become findings                                                              |
+| `check(root, chains, lists = {})` | array of finding strings; `lists.uncovered` overrides `UNCOVERED_TRIGGERS` for fixtures                                          |
+| `render(root, chains)`            | `Map<relativePath, content>` of every generated file; `chains` gives the route handlers that bound the walk through a controller |
+| `UNCOVERED_TRIGGERS`              | the list in data-model.md                                                                                                        |
 
-`check` calls `render` and compares with the files on disk (FR-010), so one entry point covers every rule.
+`check` calls `render` once, with the contracts it already loaded, and compares with the files on disk (FR-010), so one entry point covers every rule; `--write` writes that same rendering. While a contract fails its shape (YAML, keys, `kind`, types), the uncovered list and the generated files are not compared. The command also runs when started through a symlink.
 
 ## Finding format (FR-011)
 
@@ -49,14 +49,18 @@ solana-transaction-enrichment outsideSystems: setting TRITON_KEY is not read (pr
   Use the name the code reads.
 solana-transaction-enrichment outsideSystems: "CoinGecko (token catalog)" is marked through: solana-fungible-token-catalog, and that contract exists.
   Replace the entries marked through: solana-fungible-token-catalog with uses: [solana-fungible-token-catalog].
-solana-transaction-enrichment errors: code not_a_code is not produced by the files this feature reaches or by src/middlewares/error-handler.js.
+solana-transaction-enrichment errors: code not_a_code is not produced (assigned or a property value) by the files this feature reaches, src/middlewares/error-handler.js or src/middlewares/rate-limit.js.
   Remove it, or name the code the code produces.
 solana-transaction-enrichment summary: holds a value that looks like a URL or a credential.
   Contracts hold setting names only (FR-003).
+solana-transaction-enrichment kind: route is not a kind this check knows.
+  Kinds: http, job.
+solana-transaction-enrichment cache: ttlSecond is not a key of cache.
+  Keys: what, where, ttlSeconds, file.
 uncovered trigger: GET /v1/thing
   Add a contract for it next to its route. Adding it to UNCOVERED_TRIGGERS needs the owner's agreement.
 uncovered trigger: "GET /v1/solana-{env}/account/{address}/stakes" is fixed. Delete it from the list in scripts/check-contracts.mjs.
-generated: docs/features/solana-transaction-enrichment.md differs from its contract.
+generated: docs/features/solana-transaction-enrichment.md differs from what the contracts and the code render.
   Run npm run generate:contracts and commit the result. Never edit a generated page by hand.
 generated: docs/features/old-feature.md has no contract behind it.
   Run npm run generate:contracts, which deletes it.
