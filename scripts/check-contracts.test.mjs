@@ -1,0 +1,569 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, test } from 'node:test';
+
+import { dump } from 'js-yaml';
+
+import { check } from './check-contracts.mjs';
+
+const CONTRACT_PATH = 'src/routes/shared/thing-feature.contract.yaml';
+const ROUTER = 'src/routes/shared/thing-router.js';
+const CONTROLLER = 'src/controllers/shared/thing-controller.js';
+const SERVICE = 'src/services/shared/thing-service.js';
+
+/** A full contract for `GET /v1/thing/{id}`; `overrides` replaces top-level keys (`undefined` removes one). */
+const contract = (overrides = {}) => ({
+  id: 'thing-feature',
+  kind: 'http',
+  summary: 'Shows one thing.',
+  trigger: 'GET /v1/thing/{id}',
+  networks: ['solana-mainnet'],
+  availability: 'not-region-gated',
+  stageSwitch: { section: 'transactions' },
+  files: [ROUTER, CONTROLLER, SERVICE],
+  resource: 'src/resources/shared/thing-resource.js',
+  outsideSystems: [{ name: 'Alpha', profile: 'alpha', settings: ['ALPHA_URL'] }],
+  cache: 'none',
+  onFailure: [{ when: 'Alpha fails.', outcome: 'The request is answered 500.' }],
+  errors: [{ status: 500, code: 'server_error' }],
+  limits: { rateLimit: 'global' },
+  transaction: 'none',
+  uses: [],
+  ...overrides,
+});
+
+const AGENTS = (bullets) =>
+  `# AGENTS.md\n\n## API contracts\n\n${bullets}\n\nInternal contracts\n\n- \`other\` — not public.\n`;
+const THING_BULLET = '- `thing-feature` — shows one thing. [flow](docs/features/thing-feature.md)';
+
+let root;
+afterEach(() => root && rmSync(root, { recursive: true, force: true }));
+
+/**
+ * One minimal valid repository. `files` adds to it or replaces a file; `contracts` maps a
+ * path to a contract object (written as YAML) or to raw text.
+ */
+const repo = (files = {}, contracts = { [CONTRACT_PATH]: contract() }) => {
+  root = mkdtempSync(path.join(tmpdir(), 'contracts-'));
+  const all = {
+    'AGENTS.md': AGENTS(THING_BULLET),
+    'src/index.js':
+      "app.use('/v1', require('./routes/shared/thing-router'));\napp.use('/v1/solana-:env/nft', txRateLimit);\n",
+    [ROUTER]:
+      "const controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', safe(controller.show));\n",
+    [CONTROLLER]:
+      "const service = require('../../services/shared/thing-service');\nconst resource = require('../../resources/shared/thing-resource');\nmodule.exports = { show: () => resource(service.get()) };\n",
+    [SERVICE]:
+      "module.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n",
+    'src/resources/shared/thing-resource.js': 'module.exports = (thing) => thing;\n',
+    'src/infrastructure/providers/profiles.js':
+      "module.exports = { PROVIDER_NAMES: ['alpha', 'beta'] };\n",
+    'src/constants/networks.js': "module.exports = [{ id: 'solana-mainnet' }];\n",
+    'src/network-capabilities/network-capabilities-main.js':
+      'module.exports = { sections: { transactions: {} }, powerups: {} };\n',
+    'src/middlewares/error-handler.js': "const code = 'server_error';\n",
+    'docs/openapi.yaml':
+      'openapi: 3.0.3\npaths:\n  /v1/thing/{thingId}:\n    get:\n      summary: x\n',
+    'serverless.yml':
+      "service: thing\nfunctions:\n  api:\n    handler: src/lambda.handler\n    events:\n      - httpApi: '*'\n",
+    ...files,
+  };
+  for (const [file, value] of Object.entries({ ...all, ...contracts })) {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, typeof value === 'string' ? value : dump(value));
+  }
+  return root;
+};
+
+const findings = (files, contracts) => check(repo(files, contracts), [], { uncovered: [] });
+
+/** One finding names the feature and the field, says what disagrees, and carries a fix line. */
+const assertFinding = (errors, id, field, what) => {
+  const pattern = new RegExp(`^${id} ${field}: [^\\n]*${what}[^\\n]*\\n {2}\\S`);
+  assert.ok(
+    errors.some((error) => pattern.test(error)),
+    `no finding ${pattern} in:\n${errors.join('\n')}`
+  );
+};
+
+test('a repository whose contract agrees with the code has no finding', () => {
+  assert.deepEqual(findings(), []);
+});
+
+test('a contract that is not valid YAML is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: 'id: [unclosed\n' });
+  assertFinding(errors, 'thing-feature', 'file', 'not valid YAML');
+});
+
+test('a contract that is a YAML list is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: '- id: thing-feature\n' });
+  assertFinding(errors, 'thing-feature', 'file', 'not a mapping');
+});
+
+test('an unknown top-level key is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ sumary: 'Typo.' }) });
+  assertFinding(errors, 'thing-feature', 'sumary', 'not a contract key');
+});
+
+test('a missing required key is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ errors: undefined }) });
+  assertFinding(errors, 'thing-feature', 'errors', 'is missing');
+});
+
+test('a string holding an address is a finding (FR-003)', () => {
+  const summary = 'Reads https://alpha.example.';
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ summary }) });
+  assertFinding(errors, 'thing-feature', 'summary', 'looks like a URL or a credential');
+});
+
+test('a token-shaped value is a finding (SC-006)', () => {
+  const summary = 'Key aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE.';
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ summary }) });
+  assertFinding(errors, 'thing-feature', 'summary', 'looks like a URL or a credential');
+});
+
+test('a setting that is not an upper-case variable name is a finding', () => {
+  const outsideSystems = [{ name: 'Alpha', profile: 'alpha', settings: ['alpha_url'] }];
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ outsideSystems }) });
+  assertFinding(errors, 'thing-feature', 'outsideSystems', 'alpha_url');
+});
+
+test('an id that differs from the file name is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ id: 'other-feature' }) });
+  assertFinding(errors, 'other-feature', 'id', 'thing-feature\\.contract\\.yaml');
+});
+
+test('two contracts with one id are a finding', () => {
+  const errors = findings(
+    {},
+    {
+      [CONTRACT_PATH]: contract(),
+      'src/routes/solana/thing-feature.contract.yaml': contract(),
+    }
+  );
+  assertFinding(errors, 'thing-feature', 'id', 'src/routes/solana/thing-feature\\.contract\\.yaml');
+});
+
+test('an id with no bullet in AGENTS.md "API contracts" is a finding', () => {
+  const errors = findings({ 'AGENTS.md': AGENTS('- `another` — something else.') });
+  assertFinding(errors, 'thing-feature', 'id', 'no bullet');
+});
+
+test('a bullet without the link to its generated page is a finding', () => {
+  const errors = findings({ 'AGENTS.md': AGENTS('- `thing-feature` — shows one thing.') });
+  assertFinding(errors, 'thing-feature', 'id', 'docs/features/thing-feature\\.md');
+});
+
+test('an AGENTS.md link to a page with no contract is a finding', () => {
+  const bullets = `${THING_BULLET}\n- \`other\` — [flow](docs/features/other.md)`;
+  const errors = findings({ 'AGENTS.md': AGENTS(bullets) });
+  assertFinding(errors, 'other', 'id', 'docs/features/other\\.md');
+});
+
+test('a trigger that is no route is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ trigger: 'GET /v1/nothing' }) });
+  assertFinding(errors, 'thing-feature', 'trigger', 'GET /v1/nothing is not a route');
+});
+
+test('a route with no path of the same shape in openapi.yaml is a finding', () => {
+  const openapi = 'openapi: 3.0.3\npaths:\n  /v1/thing:\n    get:\n      summary: x\n';
+  const errors = findings({ 'docs/openapi.yaml': openapi });
+  assertFinding(errors, 'thing-feature', 'trigger', 'docs/openapi\\.yaml');
+});
+
+test('a contract outside the folder of files[0] is a finding', () => {
+  const errors = findings({}, { 'src/routes/solana/thing-feature.contract.yaml': contract() });
+  assertFinding(errors, 'thing-feature', 'files', 'src/routes/solana');
+});
+
+test('a files[0] that does not declare the trigger is a finding', () => {
+  const contracts = {
+    'src/controllers/shared/thing-feature.contract.yaml': contract({
+      files: [CONTROLLER, SERVICE],
+    }),
+  };
+  const errors = findings({}, contracts);
+  assertFinding(errors, 'thing-feature', 'files', `${CONTROLLER} does not declare`);
+});
+
+test('a listed file that does not exist is a finding', () => {
+  const files = [ROUTER, CONTROLLER, SERVICE, 'src/services/shared/ghost.js'];
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ files }) });
+  assertFinding(errors, 'thing-feature', 'files', 'src/services/shared/ghost\\.js does not exist');
+});
+
+test('a listed file that does not require the next one directly is a finding', () => {
+  const errors = findings({}, { [CONTRACT_PATH]: contract({ files: [ROUTER, SERVICE] }) });
+  assertFinding(errors, 'thing-feature', 'files', `${ROUTER} does not require ${SERVICE}`);
+});
+
+test('a resource outside src/resources/ or required by no listed file is a finding', () => {
+  const outside = findings({}, { [CONTRACT_PATH]: contract({ resource: SERVICE }) });
+  assertFinding(outside, 'thing-feature', 'resource', 'not under src/resources/');
+
+  const other = 'src/resources/shared/other-resource.js';
+  const unused = findings(
+    { [other]: 'module.exports = {};\n' },
+    { [CONTRACT_PATH]: contract({ resource: other }) }
+  );
+  assertFinding(unused, 'thing-feature', 'resource', 'required by no file in files');
+});
+
+test('a cache file required by no listed file is a finding', () => {
+  const file = 'src/infrastructure/cache/thing-cache.js';
+  const cache = { what: 'Things.', where: 'Memory.', ttlSeconds: 15, file };
+  const errors = findings(
+    { [file]: 'module.exports = {};\n' },
+    { [CONTRACT_PATH]: contract({ cache }) }
+  );
+  assertFinding(errors, 'thing-feature', 'cache', 'required by no file in files');
+});
+
+test('an onFailure path that starts outside files or breaks the require chain is a finding', () => {
+  const other = 'src/services/shared/other-service.js';
+  const failure = (failurePath) => [
+    { when: 'Alpha fails.', outcome: 'Retried.', path: failurePath },
+  ];
+  const files = { [other]: 'module.exports = {};\n' };
+
+  const outside = findings(files, { [CONTRACT_PATH]: contract({ onFailure: failure([other]) }) });
+  assertFinding(outside, 'thing-feature', 'onFailure', `${other} is not in files`);
+
+  const broken = findings(files, {
+    [CONTRACT_PATH]: contract({ onFailure: failure([SERVICE, other]) }),
+  });
+  assertFinding(broken, 'thing-feature', 'onFailure', `${SERVICE} does not require ${other}`);
+});
+
+const JOB_PATH = 'src/jobs/thing-job.contract.yaml';
+const JOB = 'src/jobs/thing-job.js';
+const SERVERLESS = (handler = 'src/jobs/thing-job.handler', rate = 'rate(1 hour)') =>
+  `service: thing\nfunctions:\n  thingJob:\n    handler: ${handler}\n    events:\n      - schedule:\n          rate: ${rate}\n          enabled: true\n  api:\n    handler: src/index.handler\nresources:\n  Outputs:\n    Name:\n      Value: !Sub '\${AWS::StackName}'\n`;
+
+/** The repository plus one scheduled job and its contract. */
+const jobFindings = (serverless, trigger = { function: 'thingJob', schedule: 'rate(1 hour)' }) =>
+  findings(
+    {
+      'AGENTS.md': AGENTS(`${THING_BULLET}\n- \`thing-job\` — [flow](docs/features/thing-job.md)`),
+      [JOB]:
+        "require('../resources/shared/thing-resource');\nmodule.exports.handler = async () => {};\n",
+      'serverless.yml': serverless,
+    },
+    {
+      [CONTRACT_PATH]: contract(),
+      [JOB_PATH]: contract({ id: 'thing-job', kind: 'job', trigger, files: [JOB] }),
+    }
+  ).filter((error) => error.startsWith('thing-job trigger'));
+
+test('a job contract that agrees with serverless.yml loads past a !Sub tag outside functions', () => {
+  assert.deepEqual(jobFindings(SERVERLESS()), []);
+});
+
+test('a job whose function is missing, whose rate differs or whose handler is elsewhere is a finding', () => {
+  assertFinding(
+    jobFindings(SERVERLESS(), { function: 'ghostJob', schedule: 'rate(1 hour)' }),
+    'thing-job',
+    'trigger',
+    'ghostJob is not a function'
+  );
+  assertFinding(
+    jobFindings(SERVERLESS(undefined, 'rate(2 hours)')),
+    'thing-job',
+    'trigger',
+    'rate\\(2 hours\\)'
+  );
+  assertFinding(
+    jobFindings(SERVERLESS('src/jobs/handler.thingJob')),
+    'thing-job',
+    'trigger',
+    'src/jobs/handler\\.js'
+  );
+});
+
+/** The service also requires `src/infrastructure/<name>.js`, whose source is `source`. */
+const serviceRequires = (name, source) => ({
+  [SERVICE]: `require('../../infrastructure/${name}');\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n`,
+  [`src/infrastructure/${name}.js`]: source,
+});
+const system = (overrides) => ({
+  name: 'Alpha',
+  profile: 'alpha',
+  settings: ['ALPHA_URL'],
+  ...overrides,
+});
+const withSystems = (outsideSystems, overrides = {}) => ({
+  [CONTRACT_PATH]: contract({ outsideSystems, ...overrides }),
+});
+
+test('a profile called two requires below the service and not declared is a finding', () => {
+  const files = {
+    ...serviceRequires('beta-helper', "require('./beta-client');\n"),
+    'src/infrastructure/beta-client.js': "providerCall('beta', () => fetch(url));\n",
+  };
+  assertFinding(
+    findings(files),
+    'thing-feature',
+    'outsideSystems',
+    'src/infrastructure/beta-client\\.js calls provider profile "beta"'
+  );
+});
+
+test('a non-literal providerCall counts the profile names the file holds', () => {
+  const files = serviceRequires(
+    'picker',
+    "const profile = ready ? 'beta' : 'alpha';\nproviderCall(profile, () => fetch(url));\n"
+  );
+  assertFinding(
+    findings(files),
+    'thing-feature',
+    'outsideSystems',
+    'picker\\.js calls provider profile "beta"'
+  );
+});
+
+test('a non-literal providerCall with no profile name in the file is a finding', () => {
+  const files = serviceRequires('picker', 'providerCall(pick(), () => fetch(url));\n');
+  assertFinding(
+    findings(files),
+    'thing-feature',
+    'outsideSystems',
+    'picker\\.js calls providerCall with a profile'
+  );
+});
+
+test('code reachable only through a router or a controller is not walked', () => {
+  const files = {
+    [ROUTER]:
+      "require('./other-router');\nconst controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', safe(controller.show));\n",
+    'src/routes/shared/other-router.js': "require('../../services/shared/stake-service');\n",
+    [CONTROLLER]:
+      "require('../../services/shared/stake-service');\nconst service = require('../../services/shared/thing-service');\nconst resource = require('../../resources/shared/thing-resource');\n",
+    'src/services/shared/stake-service.js': "providerCall('beta', () => fetch(url));\n",
+  };
+  assert.deepEqual(findings(files), []);
+});
+
+test('a declared profile that is not in PROVIDER_NAMES is a finding', () => {
+  const errors = findings(
+    {},
+    withSystems([system(), system({ name: 'Gamma', profile: 'gamma', settings: [] })])
+  );
+  assertFinding(errors, 'thing-feature', 'outsideSystems', '"gamma" is not in PROVIDER_NAMES');
+});
+
+test('a setting must be read by the file that calls the profile or by one it requires directly', () => {
+  const contracts = withSystems([system({ settings: ['ALPHA_URL', 'ALPHA_KEY'] })]);
+  assertFinding(
+    findings({}, contracts),
+    'thing-feature',
+    'outsideSystems',
+    'setting ALPHA_KEY is not read'
+  );
+
+  const files = serviceRequires('alpha-client', 'module.exports = process.env.ALPHA_KEY;\n');
+  assert.deepEqual(findings(files, contracts), []);
+});
+
+test('profile none must name a reached file that calls out without providerCall', () => {
+  const none = (file) => system({ name: 'Hosts', profile: 'none', file, settings: [] });
+  const errors = findings({}, withSystems([system(), none(SERVICE)]));
+  assertFinding(errors, 'thing-feature', 'outsideSystems', `${SERVICE} is not a reached file`);
+
+  const files = serviceRequires('hosts-client', "const http = require('axios');\n");
+  const contracts = withSystems([system(), none('src/infrastructure/hosts-client.js')]);
+  assert.deepEqual(findings(files, contracts), []);
+});
+
+const OTHER_PATH = 'src/services/shared/other-feature.contract.yaml';
+const BETA_SERVICE = 'src/services/shared/beta-service.js';
+/** A second contract, `other-feature`, whose files call profile beta. */
+const otherFeature = (overrides) =>
+  contract({
+    id: 'other-feature',
+    files: [BETA_SERVICE],
+    outsideSystems: [{ name: 'Beta', profile: 'beta', settings: [] }],
+    ...overrides,
+  });
+const thingFindings = (files, contracts) =>
+  findings(files, contracts).filter((error) => error.startsWith('thing-feature'));
+
+test('an entry marked through a feature that has a contract is a finding', () => {
+  const contracts = {
+    ...withSystems([
+      system(),
+      system({ name: 'Beta', profile: 'beta', settings: [], through: 'other-feature' }),
+    ]),
+    [OTHER_PATH]: otherFeature(),
+  };
+  assertFinding(
+    findings({}, contracts),
+    'thing-feature',
+    'outsideSystems',
+    'through: other-feature, and that contract exists'
+  );
+});
+
+test('uses stops the walk at the other contract and takes its outside systems', () => {
+  const files = {
+    'src/infrastructure/providers/profiles.js':
+      "module.exports = { PROVIDER_NAMES: ['alpha', 'beta', 'gamma'] };\n",
+    [SERVICE]: `require('./beta-service');\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n`,
+    [BETA_SERVICE]: "require('./gamma-service');\nproviderCall('beta', () => fetch(url));\n",
+    'src/services/shared/gamma-service.js': "providerCall('gamma', () => fetch(url));\n",
+  };
+  const contracts = {
+    ...withSystems([system()], { uses: ['other-feature'] }),
+    [OTHER_PATH]: otherFeature(),
+  };
+  assert.deepEqual(thingFindings(files, contracts), []);
+});
+
+test('a uses id with no contract is a finding', () => {
+  const errors = findings({}, withSystems([system()], { uses: ['other-feature'] }));
+  assertFinding(errors, 'thing-feature', 'uses', 'other-feature');
+});
+
+/** The findings for one field when the contract carries `overrides`. */
+const fieldFindings = (overrides, files = {}) =>
+  findings(files, { [CONTRACT_PATH]: contract(overrides) });
+
+test('an error code must be a literal in the reached code or in the error handler', () => {
+  const errors = [
+    { status: 500, code: 'server_error' },
+    { status: 503, code: 'not_a_code' },
+  ];
+  assertFinding(
+    fieldFindings({ errors }),
+    'thing-feature',
+    'errors',
+    'code not_a_code is not produced'
+  );
+
+  const onlyInHandler = {
+    'src/middlewares/error-handler.js': "const codes = ['server_error', 'not_a_code'];\n",
+  };
+  assert.deepEqual(fieldFindings({ errors }, onlyInHandler), []);
+});
+
+test('an onFailure error code missing from errors is a finding', () => {
+  const onFailure = [
+    { when: 'Alpha fails.', outcome: 'Answered 503.', errors: ['upstream_unavailable'] },
+  ];
+  assertFinding(
+    fieldFindings({ onFailure }),
+    'thing-feature',
+    'onFailure',
+    'upstream_unavailable is not in errors'
+  );
+});
+
+test('a network id must be in the network list, and the list is not empty', () => {
+  assertFinding(
+    fieldFindings({ networks: ['solana-moon'] }),
+    'thing-feature',
+    'networks',
+    'solana-moon'
+  );
+  assertFinding(fieldFindings({ networks: [] }), 'thing-feature', 'networks', 'empty');
+});
+
+const GATED_ROUTER = (capability) =>
+  `const controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', powerupGate('${capability}'), safe(controller.show));\n`;
+const TABLE = {
+  'src/availability/availability-table.js':
+    'module.exports = { DEFAULT_TABLE: { capabilities: { swap: {} } } };\n',
+};
+
+test('not-region-gated is a finding when the route or its router has powerupGate', () => {
+  const errors = fieldFindings({}, { [ROUTER]: GATED_ROUTER('swap'), ...TABLE });
+  assertFinding(errors, 'thing-feature', 'availability', 'powerupGate');
+});
+
+test('a capability needs powerupGate on the route and a row in the availability table', () => {
+  const availability = { capability: 'swap' };
+  const gated = (capability) =>
+    fieldFindings({ availability }, { [ROUTER]: GATED_ROUTER(capability), ...TABLE });
+  assert.deepEqual(gated('swap'), []);
+  assert.deepEqual(gated('param'), []);
+  assertFinding(gated('bridge'), 'thing-feature', 'availability', "powerupGate\\('swap'\\)");
+  assertFinding(
+    fieldFindings(
+      { availability: { capability: 'bridge' } },
+      { [ROUTER]: GATED_ROUTER('bridge'), ...TABLE }
+    ),
+    'thing-feature',
+    'availability',
+    'DEFAULT_TABLE\\.capabilities'
+  );
+});
+
+test('a stage switch section must be in every stage file, a powerup in at least one', () => {
+  const prod = {
+    'src/network-capabilities/network-capabilities-prod.js':
+      'module.exports = { sections: { transactions: {}, staking: {} }, powerups: { memo: {} } };\n',
+  };
+  assertFinding(
+    fieldFindings({ stageSwitch: { section: 'staking' } }, prod),
+    'thing-feature',
+    'stageSwitch',
+    'network-capabilities-main\\.js'
+  );
+  assert.deepEqual(fieldFindings({ stageSwitch: { powerup: 'memo' } }, prod), []);
+  assertFinding(
+    fieldFindings({ stageSwitch: { powerup: 'bridge' } }, prod),
+    'thing-feature',
+    'stageSwitch',
+    'bridge'
+  );
+});
+
+test('the rate-limit tier follows the txRateLimit mounts', () => {
+  const underTx = {
+    'src/index.js':
+      "app.use('/v1', require('./routes/shared/thing-router'));\napp.use('/v1/thing', txRateLimit);\n",
+  };
+  assertFinding(fieldFindings({}, underTx), 'thing-feature', 'limits', 'txRateLimit');
+  assert.deepEqual(fieldFindings({ limits: { rateLimit: 'tx' } }, underTx), []);
+  assertFinding(
+    fieldFindings({ limits: { rateLimit: 'tx' } }),
+    'thing-feature',
+    'limits',
+    'txRateLimit'
+  );
+});
+
+const BUILDER = 'src/services/solana/powerups/unsigned-transaction-builder.js';
+const REGISTRY = (entry) => ({
+  'src/services/solana/powerups/registry.js': `module.exports = { POWERUPS: { memo: ${entry} } };\n`,
+});
+
+test('transaction none is a finding when the walk reaches the shared transaction builder', () => {
+  const files = serviceRequires(
+    'builder-user',
+    `require('../services/solana/powerups/unsigned-transaction-builder');\n`
+  );
+  const errors = fieldFindings({}, { ...files, [BUILDER]: 'module.exports = {};\n' });
+  assertFinding(errors, 'thing-feature', 'transaction', 'unsigned-transaction-builder\\.js');
+});
+
+test('a registry entry must exist and declare its programs', () => {
+  assert.deepEqual(
+    fieldFindings({ transaction: { registry: 'memo' } }, REGISTRY("{ programIds: ['Memo1'] }")),
+    []
+  );
+  assertFinding(
+    fieldFindings({ transaction: { registry: 'memo' } }, REGISTRY('{ programIds: [] }')),
+    'thing-feature',
+    'transaction',
+    'programIds'
+  );
+  assertFinding(
+    fieldFindings({ transaction: { registry: 'bridge' } }, REGISTRY("{ programIds: ['Memo1'] }")),
+    'thing-feature',
+    'transaction',
+    'bridge'
+  );
+});
