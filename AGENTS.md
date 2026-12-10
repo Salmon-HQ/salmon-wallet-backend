@@ -11,6 +11,12 @@ only point back here — if they ever disagree with this file, this file wins.
   (the closest one wins for its folder); `docs/` holds deep dives
   (`ARCHITECTURE.md`, `TESTING.md`, `DEPLOY.md`); skills under `.claude/skills/`
   and `.codex/skills/` hold on-demand workflows.
+- **To answer how a feature works, read its page in `docs/features/` first**
+  (index: `docs/features/README.md`): which providers it calls, its cache, its
+  error answers, its limits and what happens when a provider fails. The page is
+  generated from the feature's contract and checked against the code on every
+  pull request, so it names systems that reading a few files misses. Read the
+  code for what the page does not cover, and for a feature that has no page yet.
 - **When in doubt, ask the human.** If placement, ownership, change scope, or
   contract impact is still genuinely ambiguous after reading the relevant
   `AGENTS.md` and docs, ask instead of guessing — a wrong guess on a public

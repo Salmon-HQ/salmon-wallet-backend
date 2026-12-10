@@ -57,6 +57,7 @@ flowchart TD
 | Rate-limit tier | global | check |
 | Limit pageSize | min 1, max 25, default 10 | reviewer |
 | Limit paging | The first page comes from Triton's single-call history method; deeper pages follow a signature cursor (pageToken). | reviewer |
+| Limit firewall | In production the AWS firewall in front of the API also caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml). That cap is lower than the global rate limit, so it is the one a caller meets first. | reviewer |
 | Transaction | none | check |
 | Uses | none | check |
 
