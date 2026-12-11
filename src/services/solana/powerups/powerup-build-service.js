@@ -21,7 +21,7 @@
  * Fees: `salmonFee` is forced to null in this feature (see `registry.js`).
  */
 
-const { Connection } = require('@solana/web3.js');
+const { createBudgetedConnection } = require('../budgeted-connection');
 const {
   ALWAYS_ALLOWED_PROGRAMS,
   BUILD_TTL_MS,
@@ -115,7 +115,7 @@ const build = async (id, query, locals) => {
     throw validationError(entry, validated);
   }
 
-  const connection = new Connection(locals.network.config.nodeUrl, COMMITMENT);
+  const connection = createBudgetedConnection(locals.network.config.nodeUrl, locals, COMMITMENT);
   const result = await entry.adapter.build(validated.params, { locals, connection });
   const lookupTableAddresses = result.lookupTableAddresses || [];
   assertDeclaredLookupTables(id, entry, lookupTableAddresses);

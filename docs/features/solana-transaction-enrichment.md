@@ -96,10 +96,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
 - `src/repositories/solana/nft-metadata-repository.js`, declared as "NFT metadata hosts (the address each NFT names for its off-chain document)"
-- `src/services/solana/address-lookup-table-service.js`, not called: Required by burn-service.js for the compressed NFT burn; the burn route calls it, not this feature.
 - `src/services/solana/burn-service.js`, not called: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
 - `src/services/solana/nft-transfer-service.js`, not called: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
-- `src/services/solana/solana-address-service.js`, not called: Required by solana-nft-service.js to find the token account a printed edition burn needs; only the burn route calls it.
 
 ## What the check cannot judge
 

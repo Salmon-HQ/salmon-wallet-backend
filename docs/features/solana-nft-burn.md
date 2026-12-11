@@ -22,7 +22,6 @@ flowchart TD
   s0{{"Triton One (asset index)"}}
   s1{{"Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a burn does not get that far)"}}
   s2{{"Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client"}}
-  s3{{"Solana node of the network, for the lookup table a large compressed NFT burn needs, called directly"}}
   e0[/"400 bad_request"/]
   e1[/"404 nft_not_found"/]
   e2[/"422 burn_not_supported"/]
@@ -40,8 +39,8 @@ flowchart TD
   n7 --> s0
   n4 --> s1
   n7 --> s1
+  n8 --> s1
   n4 --> s2
-  n8 --> s3
   n2 -.->|"The owner query parameter is missing, or the owner or the mint is not a Solana address."| e0
   n2 -.->|"The asset index has no such asset, answers with an error instead of a result, or the network has no asset index (testnet)."| e1
   n2 -.->|"The token has decimals above zero or the index calls it fungible (USDC, for example), or its kind is one no builder handles (a programmable edition, a Metaplex Core asset)."| e2
@@ -87,7 +86,6 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | Triton One (asset index) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js` | - |
 | Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a burn does not get that far) | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
 | Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client | none, `src/services/solana/burn-service.js` | none | `src/services/solana/burn-service.js` | - |
-| Solana node of the network, for the lookup table a large compressed NFT burn needs, called directly | none, `src/services/solana/address-lookup-table-service.js` | none | `src/services/solana/address-lookup-table-service.js` | - |
 
 ## On failure
 
@@ -121,10 +119,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
 - `src/repositories/solana/nft-metadata-repository.js`, not called: Reached through the listing's metadata step in solana-nft-service.js; the burn reads the asset straight from the index and never fetches an NFT's off-chain document.
-- `src/services/solana/address-lookup-table-service.js`, declared as "Solana node of the network, for the lookup table a large compressed NFT burn needs, called directly"
 - `src/services/solana/burn-service.js`, declared as "Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client"
 - `src/services/solana/nft-transfer-service.js`, not called: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
-- `src/services/solana/solana-address-service.js`, not called: The burn calls only its findAssociatedTokenAddress, which derives the token account address without a network call.
 
 ## What the check cannot judge
 

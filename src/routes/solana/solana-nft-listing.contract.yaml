@@ -37,14 +37,10 @@ outsideSystems:
     file: src/services/shared/scam-service.js
     settings: []
 notCalled:
-  - file: src/services/solana/address-lookup-table-service.js
-    why: Required by burn-service.js for the compressed NFT burn; the burn route calls it, this feature never does.
   - file: src/services/solana/burn-service.js
     why: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
   - file: src/services/solana/nft-transfer-service.js
     why: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
-  - file: src/services/solana/solana-address-service.js
-    why: Required by solana-nft-service.js to find the token account a printed edition burn needs; only the burn route calls it.
   - file: src/services/shared/trustwallet-service.js
     why: Reached because the NFT resource requires resource-includes.js; the listing calls only its includeBlacklisted, and the TrustWallet token list is read by includeLogo, which only the balance calls.
 cache:

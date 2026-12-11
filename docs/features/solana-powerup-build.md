@@ -16,8 +16,9 @@ flowchart TD
   n3["src/services/solana/powerups/powerup-build-service.js"]
   n4["src/services/solana/powerups/unsigned-transaction-builder.js"]
   n5["src/middlewares/powerup-gate.js"]
-  s0{{"Solana node of the network, called directly without the provider client"}}
-  s1{{"TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)"}}
+  s0{{"Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation)"}}
+  s1{{"Public Solana cluster (the same reads where Triton does not host the network)"}}
+  s2{{"TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)"}}
   e0[/"404 not_found"/]
   e1[/"403 region_restricted"/]
   e2[/"403 wallet_restricted"/]
@@ -30,7 +31,8 @@ flowchart TD
   n0 --> n1 --> n2 --> n3 --> n4
   n1 -->|"middleware"| n5
   n3 --> s0
-  n5 --> s1
+  n3 --> s1
+  n5 --> s2
   n2 -.->|"The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network."| e0
   n2 -.->|"The id's row marks the caller's country as unavailable."| e1
   n2 -.->|"The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned."| e2
@@ -74,7 +76,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | System | Profile | Settings | Reached from | Via |
 | --- | --- | --- | --- | --- |
-| Solana node of the network, called directly without the provider client | none, `src/services/solana/powerups/powerup-build-service.js` | `POWERUP_PRIORITY_FEE_MICROLAMPORTS` | `src/services/solana/powerups/powerup-build-service.js` | - |
+| Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js` | - |
+| Public Solana cluster (the same reads where Triton does not host the network) | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
 | TRM Labs (sanctions screening, receives the wallet address; see provider choice for when) | `trm` | `TRM_API_KEY` | `src/services/shared/sanctions-service.js` | - |
 
 ## On failure
@@ -88,6 +91,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The built transaction calls a program the registry entry does not declare (the compute budget program is always allowed), names an undeclared lookup table, or needs any signature other than the wallet's. → The request is answered 502 and the mismatch is logged; no transaction is returned. Codes: `provider_program_mismatch`, `provider_signer_mismatch`.
 - The simulation rejects the transaction, or the node cannot simulate it. → The request is answered 422 simulation_failed, or 503 simulation_unavailable; no transaction is returned. Codes: `simulation_failed`, `simulation_unavailable`.
 - The recent priority fees cannot be read. → The minimum priority fee is used and the miss is logged.
+- The Solana node does not answer a read before the request's time budget runs out (25 seconds unless REQUEST_BUDGET_MS says otherwise). → The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
 
 ## Errors
 
@@ -110,9 +114,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
-
-- `src/services/solana/powerups/powerup-build-service.js`, declared as "Solana node of the network, called directly without the provider client"
+None.
 
 ## What the check cannot judge
 

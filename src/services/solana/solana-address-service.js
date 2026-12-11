@@ -7,7 +7,8 @@
  * Connections themselves.
  */
 
-const { Connection, PublicKey } = require('@solana/web3.js');
+const { PublicKey } = require('@solana/web3.js');
+const { createBudgetedConnection } = require('./budgeted-connection');
 const { TOKEN_PROGRAM_ID } = require('@solana/spl-token');
 
 const SPL_ASSOCIATED_TOKEN_ACCOUNT_PROGRAM_ID = new PublicKey(
@@ -49,7 +50,7 @@ const getAccountInfo = async (address, locals) => {
   const commitment = 'confirmed';
 
   const { nodeUrl } = locals.network.config;
-  const connection = new Connection(nodeUrl, commitment);
+  const connection = createBudgetedConnection(nodeUrl, locals, commitment);
 
   return await connection.getParsedAccountInfo(publicKey);
 };
@@ -67,7 +68,7 @@ const getTokenAccounts = async (address, locals) => {
   const commitment = 'confirmed';
 
   const { nodeUrl } = locals.network.config;
-  const connection = new Connection(nodeUrl, commitment);
+  const connection = createBudgetedConnection(nodeUrl, locals, commitment);
   const filter = { programId: TOKEN_PROGRAM_ID };
 
   const result = await connection.getParsedTokenAccountsByOwner(publicKey, filter, commitment);

@@ -32,12 +32,15 @@ outsideSystems:
     profile: trm
     settings:
       - TRM_API_KEY
-  - name: Solana node of the network, called directly without the provider client
-    profile: none
-    file: src/services/solana/swap/solana-swap-build-service.js
+  - name: Triton One (the network's Solana node where Triton hosts it, for token accounts, the blockhash, recent priority fees, lookup tables and the simulation)
+    profile: triton
     settings:
-      - SWAP_FEE_BPS
-      - SWAP_FEE_ACCOUNT_OWNER
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: Public Solana cluster (the same reads where Triton does not host the network)
+    profile: solana-public
+    settings: []
 uses:
   - solana-fungible-token-catalog
 cache: none
@@ -99,6 +102,8 @@ onFailure:
       - upstream_rate_limited
   - when: No fee account exists for either side.
     outcome: The swap is built without Salmon's fee and SWAP_FEE_SKIPPED is logged; the user is not blocked.
+  - when: The Solana node does not answer a read before the request's time budget runs out (25 seconds unless REQUEST_BUDGET_MS says otherwise).
+    outcome: The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
 errors:
   - status: 400
     code: invalid_parameter
