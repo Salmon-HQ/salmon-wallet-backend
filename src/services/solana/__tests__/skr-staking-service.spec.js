@@ -214,6 +214,59 @@ test("leaves the history out, not inexact, when the owner's transactions cannot 
   warn.mockRestore();
 });
 
+test("leaves the history out when a transaction of the owner's cannot be read yet", async () => {
+  cache.__store.set('skr_share_price:day:2026-10-07', {
+    at: Date.parse('2026-10-07T09:00:00Z'),
+    sharePrice: '1150500000',
+  });
+  rpcWith({
+    ownerSignatures: [
+      { signature: 'lagging', blockTime: Date.parse('2026-10-08T08:00:00Z') / 1000, err: null },
+    ],
+  });
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+  const result = await getSkrStake(OWNER, locals, NOW);
+
+  expect(result.positions[0].history).toEqual([]);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('[SKR_HISTORY]'));
+  expect(cache.__store.has('skr_tx_events:signature:lagging')).toBe(false);
+  warn.mockRestore();
+});
+
+test('an owner with more transactions than are read gets the history of the days fully read', async () => {
+  const day = (iso, sharePrice) =>
+    cache.__store.set(`skr_share_price:day:${iso.slice(0, 10)}`, {
+      at: Date.parse(iso),
+      sharePrice,
+    });
+  day('2026-10-05T09:00:00Z', '1000000000');
+  day('2026-10-06T09:00:00Z', '1100000000');
+  day('2026-10-07T09:00:00Z', '1150500000');
+  const busy = Date.parse('2026-10-06T12:00:00Z') / 1000;
+  const staked = Date.parse('2026-10-06T10:00:00Z') / 1000;
+  const other = { ...stakeTx(busy), transaction: { message: { accountKeys: [OWNER, OWNER] } } };
+  const noise = Array.from({ length: 200 }, (_, i) => `noise-${i}`);
+  rpcWith({
+    ownerSignatures: [
+      ...noise.map((signature) => ({ signature, blockTime: busy, err: null })),
+      { signature: 'stake', blockTime: staked, err: null },
+    ],
+    transactions: {
+      ...Object.fromEntries(noise.map((signature) => [signature, other])),
+      stake: stakeTx(staked),
+    },
+  });
+
+  const result = await getSkrStake(OWNER, locals, NOW);
+
+  // The stake is the 201st transaction and is not read: the day before it
+  // (2026-10-06) would be paid on shares not yet held, so it is left out.
+  expect(calls('getTransaction')).toHaveLength(200);
+  expect(result.positions[0].history).toEqual([{ at: NOW, earned: 25707120n }]);
+  expect(result.historySince).toBe(Date.parse('2026-10-07T09:00:00Z'));
+});
+
 test('the daily job records the share price, replacing a record read before the payout', async () => {
   cache.__store.set('skr_share_price:day:2026-10-08', {
     at: Date.parse('2026-10-08T00:30:00Z'),
@@ -325,8 +378,9 @@ describe('ownerEvents', () => {
       },
     });
 
-    const events = await ownerEvents(OWNER, SINCE, locals);
+    const { events, completeFrom } = await ownerEvents(OWNER, SINCE, locals);
 
+    expect(completeFrom).toBe(SINCE);
     expect(events).toEqual([
       {
         at: Date.parse('2026-10-05T12:00:00Z'),
