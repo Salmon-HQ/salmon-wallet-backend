@@ -47,9 +47,10 @@ const isBlockedIpv4 = (address) => {
 };
 
 /**
- * IPv6 equivalents: unspecified, loopback, unique-local (fc00::/7) and
- * link-local (fe80::/10). IPv4-mapped addresses are unwrapped — in either
- * spelling, dotted or hex groups — so a private IPv4 cannot slip through as
+ * IPv6: only global unicast (2000::/3) is fetchable, and inside it not
+ * Teredo or the documentation prefix. IPv4-mapped, NAT64 and 6to4 addresses
+ * are judged by the IPv4 address they carry. IPv4-mapped ones are unwrapped
+ * in either spelling, dotted or hex groups, so a private IPv4 cannot slip through as
  * `::ffff:10.0.0.1` or as its canonical form `::ffff:a00:1`.
  */
 const expandIpv6 = (address) => {
@@ -95,9 +96,23 @@ const isBlockedIpv6 = (address) => {
   const mapped = mappedIpv4(normalized);
   if (mapped) return isBlockedIpv4(mapped);
 
-  const head = normalized.slice(0, 4);
-  if (/^f[cd]/.test(head)) return true;
-  return /^fe[89ab]/.test(head);
+  const groups = expandIpv6(normalized);
+  if (!groups) return true;
+  const embeddedIpv4 = (high, low) => [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+
+  // NAT64 (64:ff9b::/96) and 6to4 (2002::/16) carry an IPv4 address and are
+  // routed to it, so that address is the one to judge.
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0)) {
+    return isBlockedIpv4(embeddedIpv4(groups[6], groups[7]));
+  }
+  if (groups[0] === 0x2002) return isBlockedIpv4(embeddedIpv4(groups[1], groups[2]));
+
+  // Teredo (2001::/32) hides an IPv4 address; 2001:db8::/32 is documentation.
+  if (groups[0] === 0x2001 && (groups[1] === 0 || groups[1] === 0xdb8)) return true;
+
+  // Everything public lives in global unicast, 2000::/3. Outside it are
+  // loopback, unique-local, link-local, multicast, discard and the rest.
+  return (groups[0] & 0xe000) !== 0x2000;
 };
 
 /**

@@ -31,6 +31,16 @@ describe('dapp-url-guard', () => {
       ['ipv4-mapped loopback, hex groups', '::ffff:7f00:1'],
       ['ipv4-mapped cloud metadata, hex groups', '::ffff:a9fe:a9fe'],
       ['ipv4-mapped private, uncompressed', '0:0:0:0:0:ffff:a00:1'],
+      ['multicast v6, link scope', 'ff02::1'],
+      ['multicast v6, global scope', 'ff0e::1'],
+      ['NAT64 of loopback', '64:ff9b::7f00:1'],
+      ['NAT64 of a private address', '64:ff9b::a00:1'],
+      ['6to4 of loopback', '2002:7f00:1::'],
+      ['6to4 of cloud metadata', '2002:a9fe:a9fe::'],
+      ['ipv4-compatible loopback', '::7f00:1'],
+      ['discard prefix', '100::1'],
+      ['documentation prefix', '2001:db8::1'],
+      ['Teredo', '2001:0:4136:e378:8000:63bf:3fff:fdd2'],
       ['not an ip', 'example.com'],
     ])('blocks %s', (_label, address) => {
       expect(isBlockedAddress(address)).toBe(true);
@@ -41,6 +51,8 @@ describe('dapp-url-guard', () => {
       ['public v6', '2606:2800:220:1:248:1893:25c8:1946'],
       ['ipv4-mapped public', '::ffff:93.184.216.34'],
       ['ipv4-mapped public, hex groups', '::ffff:5db8:d822'],
+      ['NAT64 of a public address', '64:ff9b::5db8:d822'],
+      ['6to4 of a public address', '2002:5db8:d822::1'],
     ])('allows %s', (_label, address) => {
       expect(isBlockedAddress(address)).toBe(false);
     });
