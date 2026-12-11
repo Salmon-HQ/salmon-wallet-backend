@@ -65,10 +65,8 @@ onFailure:
       - upstream_unavailable
   - when: An NFT's document cannot be fetched within 3 seconds, is larger than 512 KB, or sits on a private network address, or the whole listing's 8-second budget for these fetches is spent.
     outcome: That NFT is served without the document's fields and marked unresolved, and the spam score skips the checks that need those fields, so a dead link never hides an NFT the user owns.
-  - when: Phantom's blocklist cannot be fetched and no copy is cached.
-    outcome: The error is not caught on the way to the response, so the listing answers 500.
-    errors:
-      - server_error
+  - when: Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached.
+    outcome: The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
 errors:
   - status: 400
     code: bad_request

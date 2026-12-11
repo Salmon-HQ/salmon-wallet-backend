@@ -31,6 +31,17 @@ describe('includeBlacklisted', () => {
     expect(scamService.listUrls).toHaveBeenCalledWith('solana', locals);
   });
 
+  it('leaves the resource unflagged, without throwing, when the scam list cannot be fetched', async () => {
+    // The list is a spam hint. Losing it must not lose the whole NFT listing.
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    scamService.listUrls.mockRejectedValue(new Error('github down'));
+
+    const resource = await run({ media: 'https://scam.example/a.png' }, { locals: {} });
+
+    expect(resource.blacklisted).toBeFalsy();
+    error.mockRestore();
+  });
+
   it('flags a resource whose media hostname matches the scam list', async () => {
     const resource = await run({ media: 'https://cdn.scam.example/x.png', uri: null });
 
