@@ -64,12 +64,8 @@ export const KNOWN_DIRECT_CLIENTS = [
   'src/repositories/solana/nft-metadata-repository.js',
   'src/services/shared/scam-service.js',
   'src/services/shared/trustwallet-service.js',
-  'src/services/solana/address-lookup-table-service.js',
   'src/services/solana/burn-service.js',
   'src/services/solana/nft-transfer-service.js',
-  'src/services/solana/powerups/powerup-build-service.js',
-  'src/services/solana/solana-address-service.js',
-  'src/services/solana/swap/solana-swap-build-service.js',
 ];
 
 /** Routes with no path in docs/openapi.yaml yet. */

@@ -97,10 +97,8 @@ A file is listed here because a file on the feature's path imports it. The contr
 - `src/repositories/solana/nft-metadata-repository.js`, declared as "NFT metadata hosts (the address each NFT names for its off-chain document)"
 - `src/services/shared/scam-service.js`, declared as "Phantom blocklist (GitHub)"
 - `src/services/shared/trustwallet-service.js`, not called: Reached because the NFT resource requires resource-includes.js; the listing calls only its includeBlacklisted, and the TrustWallet token list is read by includeLogo, which only the balance calls.
-- `src/services/solana/address-lookup-table-service.js`, not called: Required by burn-service.js for the compressed NFT burn; the burn route calls it, this feature never does.
 - `src/services/solana/burn-service.js`, not called: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
 - `src/services/solana/nft-transfer-service.js`, not called: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
-- `src/services/solana/solana-address-service.js`, not called: Required by solana-nft-service.js to find the token account a printed edition burn needs; only the burn route calls it.
 
 ## What the check cannot judge
 

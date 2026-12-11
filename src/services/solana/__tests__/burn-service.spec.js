@@ -265,7 +265,7 @@ describe('burn-service', () => {
     expect(mockCreateLookupTableFallbackTransactions).toHaveBeenCalledWith(
       expect.objectContaining({
         owner: OWNER,
-        nodeUrl: 'https://rpc.example.com',
+        locals,
       })
     );
     expect(result).toEqual({

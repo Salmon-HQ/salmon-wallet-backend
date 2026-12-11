@@ -207,7 +207,6 @@
       "parties": [
         "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a burn does not get that far)",
         "Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client",
-        "Solana node of the network, for the lookup table a large compressed NFT burn needs, called directly",
         "Triton One (asset index)"
       ]
     },
@@ -269,8 +268,9 @@
         "GET /v1/solana-{env}/powerups/{id}/build"
       ],
       "parties": [
-        "Solana node of the network, called directly without the provider client",
-        "TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)"
+        "Public Solana cluster (the same reads where Triton does not host the network)",
+        "TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)",
+        "Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation)"
       ]
     },
     {
@@ -328,9 +328,10 @@
         "0x (swap instructions; receives the mints, the amount, the slippage, the wallet address and the fee settings; every answer's signature is checked)",
         "CoinGecko",
         "Jupiter (Metis swap build; receives the mints, the amount, the slippage, the wallet address and the fee settings)",
-        "Solana node of the network, called directly without the provider client",
+        "Public Solana cluster (the same reads where Triton does not host the network)",
         "TRM Labs (sanctions screening on Jupiter rows; receives the wallet address)",
-        "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"
+        "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)",
+        "Triton One (the network's Solana node where Triton hosts it, for token accounts, the blockhash, recent priority fees, lookup tables and the simulation)"
       ]
     },
     {

@@ -18,9 +18,10 @@ flowchart TD
   s0{{"0x (swap instructions; receives the mints, the amount, the slippage, the wallet address and the fee settings; every answer's signature is checked)"}}
   s1{{"Jupiter (Metis swap build; receives the mints, the amount, the slippage, the wallet address and the fee settings)"}}
   s2{{"TRM Labs (sanctions screening on Jupiter rows; receives the wallet address)"}}
-  s3{{"Solana node of the network, called directly without the provider client"}}
-  s4{{"CoinGecko"}}
-  s5{{"Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"}}
+  s3{{"Triton One (the network's Solana node where Triton hosts it, for token accounts, the blockhash, recent priority fees, lookup tables and the simulation)"}}
+  s4{{"Public Solana cluster (the same reads where Triton does not host the network)"}}
+  s5{{"CoinGecko"}}
+  s6{{"Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"}}
   e0[/"400 invalid_parameter, missing_parameter"/]
   e1[/"404 not_found"/]
   e2[/"403 region_restricted"/]
@@ -40,10 +41,11 @@ flowchart TD
   n3 --> s1
   n4 --> s2
   n3 --> s3
-  n2 -.->|"via solana-fungible-token-catalog"| s4
-  n1 -.->|"via solana-fungible-token-catalog"| s4
+  n3 --> s4
   n2 -.->|"via solana-fungible-token-catalog"| s5
   n1 -.->|"via solana-fungible-token-catalog"| s5
+  n2 -.->|"via solana-fungible-token-catalog"| s6
+  n1 -.->|"via solana-fungible-token-catalog"| s6
   n2 -.->|"The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals."| e0
   n2 -.->|"The stage file does not switch swap on, or the swap row is switched off."| e1
   n2 -.->|"The caller's country is unavailable for swap or cannot be placed."| e2
@@ -94,7 +96,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | 0x (swap instructions; receives the mints, the amount, the slippage, the wallet address and the fee settings; every answer's signature is checked) | `zeroex` | `ZEROEX_API_URL`, `ZEROEX_API_KEY`, `ZEROEX_DISABLED_SOURCES` | `src/services/solana/swap/zeroex-swap-provider.js` | - |
 | Jupiter (Metis swap build; receives the mints, the amount, the slippage, the wallet address and the fee settings) | `jupiter` | `JUPITER_SWAP_API_URL`, `JUPITER_API_KEY` | `src/services/solana/swap/jupiter-swap-provider.js` | - |
 | TRM Labs (sanctions screening on Jupiter rows; receives the wallet address) | `trm` | `TRM_API_KEY` | `src/services/shared/sanctions-service.js` | - |
-| Solana node of the network, called directly without the provider client | none, `src/services/solana/swap/solana-swap-build-service.js` | `SWAP_FEE_BPS`, `SWAP_FEE_ACCOUNT_OWNER` | `src/services/solana/swap/solana-swap-build-service.js` | - |
+| Triton One (the network's Solana node where Triton hosts it, for token accounts, the blockhash, recent priority fees, lookup tables and the simulation) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/token-metadata-service.js` | - |
+| Public Solana cluster (the same reads where Triton does not host the network) | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
 | CoinGecko | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/controllers/solana/solana-ft-controller.js`, `src/routes/solana/solana-ft-router.js` | solana-fungible-token-catalog |
 | Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/controllers/solana/solana-ft-controller.js`, `src/routes/solana/solana-ft-router.js` | solana-fungible-token-catalog |
 
@@ -113,6 +116,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The node cannot simulate, or cannot report the simulation's effect on the wallet. → The request is answered 503. Codes: `simulation_unavailable`.
 - The provider's rate limit is spent. → The request is answered 503. Codes: `upstream_rate_limited`.
 - No fee account exists for either side. → The swap is built without Salmon's fee and SWAP_FEE_SKIPPED is logged; the user is not blocked.
+- The Solana node does not answer a read before the request's time budget runs out (25 seconds unless REQUEST_BUDGET_MS says otherwise). → The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
 
 ## Errors
 
@@ -142,9 +146,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
-
-- `src/services/solana/swap/solana-swap-build-service.js`, declared as "Solana node of the network, called directly without the provider client"
+None.
 
 ## What the check cannot judge
 

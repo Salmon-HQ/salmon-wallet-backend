@@ -127,7 +127,7 @@ const buildSingleTransactionResponse = async (umi, builder) => {
  *   not fit even after lookup-table compression, or if there were no
  *   candidate addresses to compress in the first place.
  */
-const buildCompressedBurnTransactionResponse = async (umi, builder, owner, nodeUrl) => {
+const buildCompressedBurnTransactionResponse = async (umi, builder, owner, locals) => {
   if (typeof builder.fitsInOneTransaction !== 'function' || builder.fitsInOneTransaction(umi)) {
     return createTransactionResponseFromUmiBuilder(umi, builder);
   }
@@ -136,7 +136,7 @@ const buildCompressedBurnTransactionResponse = async (umi, builder, owner, nodeU
   const web3Transaction = toWeb3JsTransaction(builtTransaction);
   const lookupTableFallback = await lookupTableService.createLookupTableFallbackTransactions({
     owner,
-    nodeUrl,
+    locals,
     versionedTransaction: web3Transaction,
   });
 
@@ -462,7 +462,7 @@ const burnCompressedNftTransaction = async (assetId, owner, locals) => {
     ownerSigner
   );
 
-  return buildCompressedBurnTransactionResponse(umi, builder, owner, nodeUrl);
+  return buildCompressedBurnTransactionResponse(umi, builder, owner, locals);
 };
 
 module.exports = {

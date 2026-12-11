@@ -98,6 +98,17 @@ describe('powerup-build-service', () => {
     expect(result.expiresAt).toEqual(expect.any(String));
   });
 
+  it('opens the node connection under the request budget, with no silent retry of a 429', async () => {
+    const { Connection } = require('@solana/web3.js');
+
+    await service.build('fixture', { publicKey: PAYER, note: 'hi' }, locals);
+
+    expect(Connection).toHaveBeenCalledWith(
+      locals.network.config.nodeUrl,
+      expect.objectContaining({ fetch: expect.any(Function), disableRetryOnRateLimit: true })
+    );
+  });
+
   it('never publishes an adapter-reported fee: salmonFee is forced null', async () => {
     const salmonFee = { amount: '5', mint: MEMO, side: 'input', bps: 50 };
     mockAdapter.build.mockResolvedValue({ instructions: [instruction(MEMO)], salmonFee });

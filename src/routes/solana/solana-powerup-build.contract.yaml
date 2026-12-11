@@ -19,11 +19,15 @@ files:
 resource: src/resources/solana/solana-powerup-build-resource.js
 providerChoice: The checks run in this order. The rate limit of transaction routes; the availability gate, which reads the caller's country from its IP in the country database packaged with the code (the IP is sent nowhere), the platform from the x-salmon-platform header and the table of where each capability is offered (the stage's AWS SSM parameter named by AVAILABILITY_TABLE_PARAMETER, which the check cannot see), and logs the decision with the country and never the address; then publicKey; then the Powerup must exist in the registry with a builder and be switched on for this network in the stage file; then the Powerup's own fields. The wallet's address then goes to the network's Solana node, called directly (Triton where Triton hosts the network, the public cluster elsewhere), for a recent block reference, the recent priority fees on the accounts the transaction writes, and the simulation. The gate screens the address against the sanctions lists, and TRM Labs, only when the table's row for the id names a provider Salmon screens for (Jupiter); the built-in table has no row for any Powerup this route builds.
 outsideSystems:
-  - name: Solana node of the network, called directly without the provider client
-    profile: none
-    file: src/services/solana/powerups/powerup-build-service.js
+  - name: Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation)
+    profile: triton
     settings:
-      - POWERUP_PRIORITY_FEE_MICROLAMPORTS
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: Public Solana cluster (the same reads where Triton does not host the network)
+    profile: solana-public
+    settings: []
   - name: TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)
     profile: trm
     settings:
@@ -68,6 +72,8 @@ onFailure:
       - simulation_unavailable
   - when: The recent priority fees cannot be read.
     outcome: The minimum priority fee is used and the miss is logged.
+  - when: The Solana node does not answer a read before the request's time budget runs out (25 seconds unless REQUEST_BUDGET_MS says otherwise).
+    outcome: The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
 errors:
   - status: 400
     code: missing_parameter

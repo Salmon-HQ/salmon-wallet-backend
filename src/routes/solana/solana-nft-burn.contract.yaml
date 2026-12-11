@@ -31,15 +31,9 @@ outsideSystems:
     profile: none
     file: src/services/solana/burn-service.js
     settings: []
-  - name: Solana node of the network, for the lookup table a large compressed NFT burn needs, called directly
-    profile: none
-    file: src/services/solana/address-lookup-table-service.js
-    settings: []
 notCalled:
   - file: src/services/solana/nft-transfer-service.js
     why: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
-  - file: src/services/solana/solana-address-service.js
-    why: The burn calls only its findAssociatedTokenAddress, which derives the token account address without a network call.
   - file: src/repositories/solana/nft-metadata-repository.js
     why: Reached through the listing's metadata step in solana-nft-service.js; the burn reads the asset straight from the index and never fetches an NFT's off-chain document.
 cache: none

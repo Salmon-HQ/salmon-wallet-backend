@@ -25,7 +25,8 @@
  * table decides who may serve a country, not the credentials at hand.
  */
 
-const { Connection, PublicKey } = require('@solana/web3.js');
+const { PublicKey } = require('@solana/web3.js');
+const { createBudgetedConnection } = require('../budgeted-connection');
 const { getAssociatedTokenAddressSync } = require('@solana/spl-token');
 const { SOL_ADDRESS, SOL_DECIMALS } = require('../../../constants/solana-constants');
 const { getByMints } = require('../solana-ft-service');
@@ -354,7 +355,7 @@ const assertBalances = ({ built, watched, inputMint, amount, publicKey, provider
 const build = async ({ inputMint, outputMint, amount, publicKey, slippageBps }, locals) => {
   const adapter = resolveAdapter(locals);
   await assertRoutable([inputMint, outputMint], locals);
-  const connection = new Connection(locals.network.config.nodeUrl, COMMITMENT);
+  const connection = createBudgetedConnection(locals.network.config.nodeUrl, locals, COMMITMENT);
   const fee = await resolveFee(connection, feeConfig(), inputMint, outputMint, adapter.FEE);
 
   const quote = await adapter.requestSwapInstructions({
