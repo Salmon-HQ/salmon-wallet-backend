@@ -1,0 +1,70 @@
+version: 1
+owner: Luca
+id: solana-stake-accounts
+kind: http
+summary: Lists the SOL stake accounts an address controls, with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs.
+trigger: 'GET /v1/solana-{env}/account/{address}/stakes'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-account-router.js
+  - src/controllers/solana/solana-account-controller.js
+  - src/services/solana/stake-account-service.js
+resource: src/resources/solana/solana-stake-account-resource.js
+providerChoice: The address goes to the network's RPC endpoint, Triton on mainnet (and on devnet when TRITON_RPC_URL_DEVNET is set), the public Solana cluster otherwise; every one of these reads is counted against the triton profile, whichever endpoint answers. The SOL price comes from CoinGecko, which receives the wrapped SOL mint and never the address.
+outsideSystems:
+  - name: Triton One
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: CoinGecko
+    profile: coingecko
+    settings:
+      - COINGECKO_API_URL
+      - COINGECKO_API_KEY
+cache:
+  what: Each stake account's reward for a completed epoch, by stake account and epoch (an epoch with no reward is kept as none), and each validator's published name and icon by vote account for one day. The list of stake accounts itself is read fresh on every request.
+  where: The stage's Redis database, shared by every instance.
+  ttlSeconds: 2592000
+  file: src/infrastructure/cache/cache-helper.js
+onFailure:
+  - when: The address is not a Solana address.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - bad_request
+  - when: Any RPC read (the stake accounts, the epoch, a validator or a reward) answers an error or fails.
+    outcome: The whole request fails; nothing is served partially.
+    errors:
+      - server_error
+  - when: The request's time budget is spent, the shared rate limit is exhausted, or the circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: The SOL price or SOL logo cannot be read.
+    outcome: The stakes are served with usdPrice or logo null; the price miss is logged as STAKING_PRICE and the logo miss as CATALOG_LOGO.
+errors:
+  - status: 400
+    code: bad_request
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []

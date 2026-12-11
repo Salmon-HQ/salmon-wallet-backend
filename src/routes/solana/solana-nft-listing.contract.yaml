@@ -36,6 +36,17 @@ outsideSystems:
     profile: none
     file: src/services/shared/scam-service.js
     settings: []
+notCalled:
+  - file: src/services/solana/address-lookup-table-service.js
+    why: Required by burn-service.js for the compressed NFT burn; the burn route calls it, this feature never does.
+  - file: src/services/solana/burn-service.js
+    why: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
+  - file: src/services/solana/nft-transfer-service.js
+    why: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
+  - file: src/services/solana/solana-address-service.js
+    why: Required by solana-nft-service.js to find the token account a printed edition burn needs; only the burn route calls it.
+  - file: src/services/shared/trustwallet-service.js
+    why: Reached because the NFT resource requires resource-includes.js; the listing calls only its includeBlacklisted, and the TrustWallet token list is read by includeLogo, which only the balance calls.
 cache:
   what: Each NFT's off-chain document, by its address, never by owner. A document at a content-addressed location (IPFS on that gateway, an Arweave transaction) is kept 30 days, any other one day, and a failed fetch one hour so a dead link is not retried on every request. The same store keeps Phantom's blocklist for one day. The list of what an owner holds is not cached.
   where: The stage's Redis database, shared by every instance.

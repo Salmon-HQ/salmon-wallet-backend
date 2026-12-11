@@ -1,0 +1,77 @@
+version: 1
+owner: Luca
+id: solana-skr-staking
+kind: http
+summary: Shows what an address has staked in Solana Mobile's SKR staking program, with each position's guardian, what it earned, any amount waiting to be withdrawn, the program's payout schedule and the reward history of the last 30 days.
+trigger: 'GET /v1/solana-{env}/skr/stake'
+networks:
+  - solana-mainnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-skr-router.js
+  - src/controllers/solana/solana-skr-controller.js
+  - src/services/solana/skr-staking-service.js
+resource: src/resources/solana/solana-skr-stake-resource.js
+providerChoice: The owner's address goes to the mainnet Solana node, Triton (counted against the triton profile), for the owner's stake positions, its SKR balance and, when there is history to compute, up to 5 pages of its transaction list and up to 200 of its transactions. The USD price of SKR comes from CoinGecko, which receives the SKR mint and never the address; SKR's logo comes from the token catalog. Any network other than solana-mainnet is answered 404 before any outside call.
+outsideSystems:
+  - name: Triton One
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: CoinGecko
+    profile: coingecko
+    settings:
+      - COINGECKO_API_URL
+      - COINGECKO_API_KEY
+cache:
+  what: The whole answer, by owner address, for 60 seconds, with a stale copy kept 10 minutes that is served while a refresh fails; the program's share price once per UTC day (400 days); the share-changing events found in each of the owner's transactions, by transaction (400 days); and each position's oldest transaction time (30 days).
+  where: The stage's Redis database, shared by every instance.
+  ttlSeconds: 60
+  file: src/infrastructure/cache/cache-helper.js
+onFailure:
+  - when: The network is not solana-mainnet.
+    outcome: The request is answered 404 before any outside call.
+    errors:
+      - not_found
+  - when: The owner query parameter is not a Solana address.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - bad_request
+  - when: A read of the stake positions, the program's accounts, the owner's SKR balance or a position's oldest transaction fails or answers an error, and no stale copy of the answer is kept.
+    outcome: The request is answered 500; with a stale copy, that copy is served and the failure is logged.
+    errors:
+      - server_error
+  - when: The owner's transactions cannot be read.
+    outcome: The positions are served with an empty history, never an inexact one, and SKR_HISTORY is logged.
+  - when: The SKR price or SKR logo cannot be read.
+    outcome: The answer is served with usdPrice or logo null; the price miss is logged as STAKING_PRICE and the logo miss as CATALOG_LOGO.
+  - when: The request's time budget is spent, the shared rate limit is exhausted, or the circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+errors:
+  - status: 400
+    code: bad_request
+  - status: 404
+    code: not_found
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  history: The reward history reads at most 5 pages of 1000 signatures and at most 200 transactions of the owner; an address with more activity gets the most recent part.
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []

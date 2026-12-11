@@ -1,0 +1,37 @@
+version: 1
+owner: Luca
+id: service-info
+kind: http
+summary: Two monitoring answers no app calls, whether the service can reach its Redis database, and which build runs with where the country gate places the caller.
+trigger:
+  - 'GET /health'
+  - 'GET /status'
+networks: none
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/shared/info-router.js
+  - src/controllers/shared/info-controller.js
+responds: controller
+providerChoice: No outside provider is called. /health pings the stage's Redis database and answers with the result and the caller's IP as the API sees it. /status answers the package name and version, the build run, commit and stage from the environment, the time, and the caller's country from its IP in the country database packaged with the code (the IP is sent nowhere), with the database's build date.
+outsideSystems: []
+cache: none
+onFailure:
+  - when: Redis does not answer the ping.
+    outcome: /health is answered 500 with app_state DOWN and Redis's error message, in the health shape rather than the error envelope.
+  - when: The country database cannot be opened.
+    outcome: /status answers country and countryDatabase null.
+  - when: Any other error.
+    outcome: The request is answered 500.
+    errors:
+      - server_error
+errors:
+  - status: 429
+    code: too_many_requests
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  browserCache: /status carries Cache-Control no-store.
+transaction: none
+uses: []

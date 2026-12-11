@@ -73,10 +73,7 @@ export const KNOWN_DIRECT_CLIENTS = [
 ];
 
 /** Routes with no path in docs/openapi.yaml yet. */
-export const KNOWN_UNDOCUMENTED_ROUTES = [
-  'GET /v1/solana-{env}/account/{address}/stakes',
-  'GET /v1/solana-{env}/skr/stake',
-];
+export const KNOWN_UNDOCUMENTED_ROUTES = [];
 
 /** Paths in docs/openapi.yaml served by another Lambda function (the analytics ingest, `src/analytics/handler.js`), which `src/routes` does not mount. */
 export const SERVED_ELSEWHERE = ['POST /v1/events'];

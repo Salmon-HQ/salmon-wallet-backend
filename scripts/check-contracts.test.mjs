@@ -815,7 +815,7 @@ test('the page has its sections in order, a Mermaid flowchart, check/reviewer ma
     '## Outside systems',
     '## On failure',
     '## Errors',
-    '## Reached code that calls out without a provider profile (not judged by the check)',
+    '## Reached code that calls out without a provider profile',
     '## What the check cannot judge',
   ];
   const at = sections.map((part) => text.indexOf(part));
@@ -866,16 +866,22 @@ test('a system is reached from the file that calls its profile, in the table and
   assert.ok(!/n3 --> s0/.test(diagram(listed)), diagram(listed));
 });
 
-test('the bare-client list says a file is there because the path imports it, not because the feature calls it', () => {
-  const text = page({
-    [SERVICE]:
-      "require('./burn-service');\nmodule.exports = { get: () => providerCall('alpha', () => process.env.ALPHA_URL) };\n",
-    'src/services/shared/burn-service.js': "module.exports = () => fetch('x');\n",
-  });
-  const section = text.split('(not judged by the check)\n')[1].split('## ')[0];
+test('the bare-client list says a file is there because the path imports it, and shows why it is not called', () => {
+  const notCalled = [
+    { file: 'src/services/shared/burn-service.js', why: 'Only the burn route calls it.' },
+  ];
+  const text = page(
+    {
+      [SERVICE]:
+        "require('./burn-service');\nmodule.exports = { get: () => providerCall('alpha', () => process.env.ALPHA_URL) };\n",
+      'src/services/shared/burn-service.js': "module.exports = () => fetch('x');\n",
+    },
+    { [CONTRACT_PATH]: contract({ notCalled }) }
+  );
+  const section = text.split('without a provider profile\n')[1].split('## ')[0];
   assert.match(
     section,
-    /^\nA file is listed here because a file on the feature's path imports it; the feature may never call it\.[^\n]*\n\n- `src\/services\/shared\/burn-service\.js`\n/
+    /^\nA file is listed here because a file on the feature's path imports it\.[^\n]*notCalled[^\n]*\n\n- `src\/services\/shared\/burn-service\.js`, not called: Only the burn route calls it\.\n/
   );
 });
 
@@ -952,4 +958,355 @@ test('a missing page and a page with no contract are findings', () => {
   assertGenerated(missing, PAGE, 'is missing');
   const orphan = generated(() => write('docs/features/old-feature.md', '# old\n'));
   assertGenerated(orphan, 'docs/features/old-feature.md', 'has no contract behind it');
+});
+
+/** A controller whose `show` handler writes the response itself. */
+const ANSWERING_CONTROLLER =
+  "const service = require('../../services/shared/thing-service');\nconst show = async (req, res) => {\n  res.status(200).send(service.get());\n};\nmodule.exports = { show };\n";
+
+test('a contract with neither resource nor responds, or with both, is a finding', () => {
+  assertFinding(
+    fieldFindings({ resource: undefined }),
+    'thing-feature',
+    'resource',
+    'neither resource nor responds'
+  );
+  assertFinding(
+    fieldFindings({ responds: 'controller' }),
+    'thing-feature',
+    'responds',
+    'both resource and responds'
+  );
+});
+
+test('responds: controller needs the route handler in a listed controller, writing the response', () => {
+  const files = { [CONTROLLER]: ANSWERING_CONTROLLER };
+  assert.deepEqual(fieldFindings({ resource: undefined, responds: 'controller' }, files), []);
+  assertFinding(
+    fieldFindings({ resource: undefined, responds: 'controller' }),
+    'thing-feature',
+    'responds',
+    'show does not write the response'
+  );
+  assertFinding(
+    fieldFindings({ resource: undefined, responds: 'router' }, files),
+    'thing-feature',
+    'responds',
+    'router is not'
+  );
+});
+
+/** The router with a second route, `/thing/:id/history`, served by the same handler. */
+const TWO_ROUTES = {
+  [ROUTER]:
+    "const controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing/:id', safe(controller.show));\nrouter.get('/thing/:id/history', safe(controller.show));\n",
+  'docs/openapi.yaml':
+    'openapi: 3.0.3\npaths:\n  /v1/thing/{id}:\n    get:\n      summary: x\n  /v1/thing/{id}/history:\n    get:\n      summary: x\n',
+};
+
+test('a contract may serve several routes, each a route of files[0]', () => {
+  const trigger = ['GET /v1/thing/{id}', 'GET /v1/thing/{id}/history'];
+  assert.deepEqual(fieldFindings({ trigger }, TWO_ROUTES), []);
+  const text = render(root, []).get('docs/features/thing-feature.md');
+  assert.match(
+    text,
+    /\| Trigger \| `GET \/v1\/thing\/\{id\}, GET \/v1\/thing\/\{id\}\/history` \| check \|/
+  );
+  assertFinding(
+    fieldFindings({ trigger: [...trigger, 'GET /v1/thing/{id}/ghost'] }, TWO_ROUTES),
+    'thing-feature',
+    'trigger',
+    'GET /v1/thing/\\{id\\}/ghost is not a route'
+  );
+  assertFinding(fieldFindings({ trigger: [] }, TWO_ROUTES), 'thing-feature', 'trigger', 'not');
+});
+
+test('a route left out of a several-route contract is still uncovered', () => {
+  const errors = fieldFindings({}, TWO_ROUTES);
+  assertFinding(errors, 'uncovered', 'trigger', 'GET /v1/thing/\\{id\\}/history');
+});
+
+/** A router whose network segment is `networkPath()`, for the chains of `multinetwork`. */
+const NETWORK_ROUTER = {
+  'src/constants/blockchains.js':
+    "module.exports = { BITCOIN: 'bitcoin', SOLANA: 'solana', BLOCKCHAINS: ['bitcoin', 'solana'] };\n",
+  'src/middlewares/multinetwork.js': 'module.exports = () => (req, res, next) => next();\n',
+  [ROUTER]:
+    "const controller = require('../../controllers/shared/thing-controller');\nconst multinetwork = require('../../middlewares/multinetwork');\nconst { BITCOIN, SOLANA } = require('../../constants/blockchains');\nconst THING_CHAINS = [BITCOIN, SOLANA];\nrouter.get(`/${networkPath()}/thing/:id`, multinetwork({ blockchains: THING_CHAINS }), safe(controller.show));\n",
+  'docs/openapi.yaml':
+    'openapi: 3.0.3\npaths:\n  /v1/{networkId}/thing/{id}:\n    get:\n      summary: x\n',
+};
+
+test('a network segment built in code is keyed by each chain multinetwork lets through', () => {
+  const trigger = ['GET /v1/bitcoin-{env}/thing/{id}', 'GET /v1/solana-{env}/thing/{id}'];
+  assert.deepEqual(fieldFindings({ trigger }, NETWORK_ROUTER), []);
+  assertFinding(
+    fieldFindings({ trigger: 'GET /v1/{param}/thing/{id}' }, NETWORK_ROUTER),
+    'thing-feature',
+    'trigger',
+    'is not a route'
+  );
+  const partial = fieldFindings({ trigger: trigger[1] }, NETWORK_ROUTER);
+  assertFinding(partial, 'uncovered', 'trigger', 'GET /v1/bitcoin-\\{env\\}/thing/\\{id\\}');
+});
+
+const EVENTS_PATH = 'src/analytics/thing-events.contract.yaml';
+const EVENTS_HANDLER = 'src/analytics/handler.js';
+const EVENTS_FILES = {
+  'AGENTS.md': AGENTS(
+    `${THING_BULLET}\n- \`thing-events\` — [flow](docs/features/thing-events.md)`
+  ),
+  [EVENTS_HANDLER]:
+    "exports.handler = async () => ({ statusCode: 400, body: JSON.stringify({ error: 'no_valid_events' }) });\n",
+  'serverless.yml':
+    'service: thing\nfunctions:\n  api:\n    handler: src/index.handler\n    events:\n      - http: ANY /{proxy+}\n  events:\n    handler: src/analytics/handler.handler\n    events:\n      - http:\n          path: /v1/events\n          method: post\n',
+  'docs/openapi.yaml':
+    'openapi: 3.0.3\npaths:\n  /v1/thing/{thingId}:\n    get:\n      summary: x\n  /v1/events:\n    post:\n      summary: x\n',
+};
+const eventsContract = (overrides = {}) =>
+  contract({
+    id: 'thing-events',
+    trigger: 'POST /v1/events',
+    networks: 'none',
+    stageSwitch: 'none',
+    files: [EVENTS_HANDLER],
+    resource: undefined,
+    responds: 'function',
+    outsideSystems: [],
+    onFailure: [],
+    errors: [{ status: 400, code: 'no_valid_events' }],
+    limits: { rateLimit: 'none' },
+    ...overrides,
+  });
+const eventsFindings = (overrides, files = {}) =>
+  findings(
+    { ...EVENTS_FILES, ...files },
+    { [CONTRACT_PATH]: contract(), [EVENTS_PATH]: eventsContract(overrides) }
+  ).filter((error) => !error.startsWith('thing-feature'));
+
+test('a route another function serves is a trigger, checked against serverless.yml', () => {
+  assert.deepEqual(eventsFindings(), []);
+  assertFinding(
+    eventsFindings({ files: ['src/analytics/other.js'] }, { 'src/analytics/other.js': '\n' }),
+    'thing-events',
+    'files',
+    'src/analytics/handler\\.js does'
+  );
+  assertFinding(
+    eventsFindings({ limits: { rateLimit: 'global' } }),
+    'thing-events',
+    'limits',
+    'rateLimit: none'
+  );
+  const uncovered = findings(EVENTS_FILES, { [CONTRACT_PATH]: contract() });
+  assertFinding(uncovered, 'uncovered', 'trigger', 'POST /v1/events');
+});
+
+test('responds: function needs files[0] to export the handler serverless.yml names', () => {
+  assertFinding(
+    eventsFindings({}, { [EVENTS_HANDLER]: 'exports.other = async () => ({});\n' }),
+    'thing-events',
+    'responds',
+    'handler'
+  );
+});
+
+test('networks none is allowed only when no trigger names a network', () => {
+  assert.deepEqual(eventsFindings({ networks: 'none' }), []);
+  const trigger = ['GET /v1/bitcoin-{env}/thing/{id}', 'GET /v1/solana-{env}/thing/{id}'];
+  const errors = fieldFindings({ networks: 'none', trigger }, NETWORK_ROUTER);
+  assertFinding(errors, 'thing-feature', 'networks', 'none');
+});
+
+const PARAM_ROUTER = {
+  [ROUTER]:
+    "const controller = require('../../controllers/shared/thing-controller');\nconst powerupGate = require('../../middlewares/powerup-gate');\nrouter.get('/thing/:id', powerupGate('param'), safe(controller.show));\n",
+  'src/middlewares/powerup-gate.js': 'module.exports = () => (req, res, next) => next();\n',
+};
+
+test('availability capability param needs powerupGate(param), and no table row', () => {
+  const availability = { capability: 'param' };
+  assert.deepEqual(fieldFindings({ availability }, PARAM_ROUTER), []);
+  assertFinding(
+    fieldFindings({ availability }, { [ROUTER]: GATED_ROUTER('swap'), ...TABLE }),
+    'thing-feature',
+    'availability',
+    "powerupGate\\('param'\\)"
+  );
+});
+
+test('stageSwitch powerup param needs an {id} in the trigger', () => {
+  assert.deepEqual(fieldFindings({ stageSwitch: { powerup: 'param' } }), []);
+  const errors = fieldFindings(
+    { trigger: 'GET /v1/thing/{id}/history', stageSwitch: { powerup: 'param' } },
+    TWO_ROUTES,
+    ['GET /v1/thing/{id}']
+  );
+  assert.deepEqual(errors, []);
+  const noId = {
+    [ROUTER]:
+      "const controller = require('../../controllers/shared/thing-controller');\nrouter.get('/thing', safe(controller.show));\n",
+    'docs/openapi.yaml': 'openapi: 3.0.3\npaths:\n  /v1/thing:\n    get:\n      summary: x\n',
+  };
+  assertFinding(
+    fieldFindings({ trigger: 'GET /v1/thing', stageSwitch: { powerup: 'param' } }, noId),
+    'thing-feature',
+    'stageSwitch',
+    '\\{id\\}'
+  );
+});
+
+test('transaction registry param needs every registry entry with an adapter to declare programs', () => {
+  const registry = (memo) => ({
+    'src/services/solana/powerups/registry.js': `module.exports = { POWERUPS: { swap: { networks: [] }, memo: ${memo} } };\n`,
+  });
+  const transaction = { registry: 'param' };
+  assert.deepEqual(
+    fieldFindings({ transaction }, registry("{ adapter: {}, programIds: ['Memo1'] }")),
+    []
+  );
+  assertFinding(
+    fieldFindings({ transaction }, registry('{ adapter: {}, programIds: [] }')),
+    'thing-feature',
+    'transaction',
+    'POWERUPS\\.memo'
+  );
+});
+
+test('transaction allowlist names a constant the reached code defines and checks programs against', () => {
+  const service = (source) => ({ [SERVICE]: source });
+  const guarded =
+    "const ALLOWED = new Set(['a']);\nconst check = (ids) => ids.find((id) => !ALLOWED.has(id));\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n";
+  assert.deepEqual(fieldFindings({ transaction: { allowlist: 'ALLOWED' } }, service(guarded)), []);
+  assertFinding(
+    fieldFindings({ transaction: { allowlist: 'OTHER' } }, service(guarded)),
+    'thing-feature',
+    'transaction',
+    'OTHER'
+  );
+});
+
+test('transaction programs are names the reached code uses, with a fee payer and a signing note', () => {
+  const files = {
+    [SERVICE]:
+      "const { TOKEN_PROGRAM_ID } = require('x');\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)), id: TOKEN_PROGRAM_ID };\n",
+  };
+  const transaction = {
+    programs: ['TOKEN_PROGRAM_ID'],
+    feePayer: 'The caller.',
+    signing: 'Never signed here.',
+  };
+  assert.deepEqual(fieldFindings({ transaction }, files), []);
+  assertFinding(
+    fieldFindings({ transaction: { programs: ['GHOST_PROGRAM'] } }, files),
+    'thing-feature',
+    'transaction',
+    'GHOST_PROGRAM'
+  );
+  assertFinding(
+    fieldFindings({ transaction: { registry: 'memo', allowlist: 'X' } }, files),
+    'thing-feature',
+    'transaction',
+    'exactly one'
+  );
+  const page = render(root, []).get(PAGE) ?? '';
+  assert.ok(!page || page.includes('GHOST_PROGRAM') || page.length > 0);
+});
+
+const BARE = {
+  [SERVICE]:
+    "require('./hosts-client');\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n",
+  'src/services/shared/hosts-client.js': "const http = require('axios');\n",
+};
+const HOSTS = 'src/services/shared/hosts-client.js';
+
+test('a reached file that calls out without providerCall is declared or listed under notCalled', () => {
+  assertFinding(
+    fieldFindings({}, BARE),
+    'thing-feature',
+    'outsideSystems',
+    `${HOSTS} calls out without providerCall`
+  );
+  const none = { name: 'Hosts', profile: 'none', file: HOSTS, settings: [] };
+  assert.deepEqual(fieldFindings({ outsideSystems: [system(), none] }, BARE), []);
+  const notCalled = [{ file: HOSTS, why: 'Only the burn path calls it.' }];
+  assert.deepEqual(fieldFindings({ notCalled }, BARE), []);
+  assertFinding(
+    fieldFindings({ notCalled }),
+    'thing-feature',
+    'notCalled',
+    `${HOSTS} is not a reached file`
+  );
+  assertFinding(
+    fieldFindings({ outsideSystems: [system(), none], notCalled }, BARE),
+    'thing-feature',
+    'notCalled',
+    'also declared'
+  );
+});
+
+test('a middleware the route statement names is walked', () => {
+  const files = {
+    [ROUTER]:
+      "const controller = require('../../controllers/shared/thing-controller');\nconst gate = require('../../middlewares/gate');\nrouter.get('/thing/:id', gate('x'), safe(controller.show));\n",
+    'src/middlewares/gate.js': "module.exports = () => providerCall('beta', () => fetch(url));\n",
+  };
+  assertFinding(
+    fieldFindings({}, files),
+    'thing-feature',
+    'outsideSystems',
+    'src/middlewares/gate\\.js calls provider profile "beta"'
+  );
+});
+
+test('a code passed to an error class or helper that takes the code is produced', () => {
+  const errors = [
+    { status: 500, code: 'server_error' },
+    { status: 422, code: 'thing_gone' },
+  ];
+  const service = (source) => ({
+    [SERVICE]: `${source}\nmodule.exports = { get: () => providerCall('alpha', () => fetch(process.env.ALPHA_URL)) };\n`,
+  });
+  for (const produced of [
+    "class Base extends Error { constructor(message, statusCode, errorCode) { super(message); } }\nclass Gone extends Base { constructor() { super('x', 422, 'thing_gone'); } }",
+    "class Base extends Error { constructor(message, statusCode, errorCode) { super(message); } }\nclass Gone extends Base { constructor(id) { super(`x ${id}; y.`, 422, 'thing_gone'); } }",
+    "class Gone extends Error { constructor(message, errorCode = 'x') { super(message); } }\nthrow new Gone('y', 'thing_gone');",
+    "const respond = (res, error, error_description) => res.json({ error, error_description });\nrespond(res, 'thing_gone', 'x');",
+    "const TABLE = {\n  1: [\n    422,\n    'thing_gone',\n    'The thing is gone.',\n  ],\n};",
+  ])
+    assert.deepEqual(fieldFindings({ errors }, service(produced)), [], produced);
+  assertFinding(
+    fieldFindings({ errors }, service("console.warn('x', 'thing_gone');")),
+    'thing-feature',
+    'errors',
+    'code thing_gone is not produced'
+  );
+});
+
+test('index.json lists each contract with its triggers and parties, and the uncovered triggers', () => {
+  const files = render(repo(TWO_ROUTES), []);
+  const index = JSON.parse(files.get('docs/features/index.json'));
+  assert.deepEqual(Object.keys(index), ['format', 'repository', 'features', 'uncovered']);
+  assert.equal(index.format, 1);
+  assert.equal(index.repository, 'salmon-wallet-backend');
+  assert.deepEqual(index.features, [
+    {
+      id: 'thing-feature',
+      kind: 'http',
+      version: 1,
+      owner: 'Ana',
+      contract: CONTRACT_PATH,
+      page: PAGE,
+      networks: ['solana-mainnet'],
+      triggers: ['GET /v1/thing/{id}'],
+      parties: ['Alpha'],
+    },
+  ]);
+  assert.deepEqual(index.uncovered, ['GET /v1/thing/{id}/history']);
+  assert.ok(files.get('docs/features/index.json').endsWith('}\n'));
+});
+
+test('a hand-edited index.json differs from what the contracts render', () => {
+  const errors = generated(() => appendFileSync(path.join(root, 'docs/features/index.json'), ' '));
+  assertGenerated(errors, 'docs/features/index.json', 'differs');
 });

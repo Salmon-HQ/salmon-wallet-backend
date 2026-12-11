@@ -58,20 +58,6 @@ import {
  * trigger gets a contract, and an entry whose trigger has one fails until it is deleted.
  */
 export const UNCOVERED_TRIGGERS = [
-  'GET /health',
-  'GET /status',
-  'GET /v1/chart/{coinId}',
-  'GET /v1/chart/{platform}/contract/{address}',
-  'GET /v1/coin/{coinId}',
-  'GET /v1/coin/{platform}/contract/{address}',
-  'GET /v1/dapp/metadata',
-  'GET /v1/exchange-rates',
-  'GET /v1/solana-{env}/account/{address}/stakes',
-  'GET /v1/solana-{env}/ft/swap/build',
-  'GET /v1/solana-{env}/powerups/{id}/build',
-  'GET /v1/solana-{env}/skr/stake',
-  'POST /v1/solana-{env}/nft/{mintAddress}',
-  'POST /v1/solana-{env}/nft/{mintAddress}/transfer',
   'job listTokensJob',
   'job recordSkrSharePriceJob',
   'job refreshPricesJob',
@@ -90,7 +76,6 @@ const REQUIRED = [
   'availability',
   'stageSwitch',
   'files',
-  'resource',
   'outsideSystems',
   'cache',
   'onFailure',
@@ -98,7 +83,15 @@ const REQUIRED = [
   'limits',
   'transaction',
 ];
-const OPTIONAL = ['uses', 'providerChoice', 'simulation', 'fallbackProvider'];
+const OPTIONAL = [
+  'resource',
+  'responds',
+  'notCalled',
+  'uses',
+  'providerChoice',
+  'simulation',
+  'fallbackProvider',
+];
 /** Contract format versions this check reads (FR-002). */
 const VERSIONS = [1];
 const KINDS = ['http', 'job'];
@@ -141,6 +134,14 @@ const TYPES = {
   text: [isText, 'a string'],
   number: [Number.isFinite, 'a number'],
   texts: [(value) => Array.isArray(value) && value.every(isText), 'a list of strings'],
+  textsOrNone: [
+    (value) => value === 'none' || (Array.isArray(value) && value.every(isText)),
+    'a list of strings or none',
+  ],
+  textOrTexts: [
+    (value) => isText(value) || (Array.isArray(value) && value.length > 0 && value.every(isText)),
+    'a string or a non-empty list of strings',
+  ],
   mapping: [isMapping, 'a mapping'],
   mappings: [(value) => Array.isArray(value) && value.every(isMapping), 'a list of mappings'],
   mappingOrNone: [(value) => value === 'none' || isMapping(value), 'a mapping or none'],
@@ -149,7 +150,8 @@ const FIELD_TYPES = {
   summary: 'text',
   owner: 'text',
   resource: 'text',
-  networks: 'texts',
+  responds: 'text',
+  networks: 'textsOrNone',
   files: 'texts',
   uses: 'texts',
   cache: 'mappingOrNone',
@@ -157,6 +159,7 @@ const FIELD_TYPES = {
   errors: 'mappings',
   outsideSystems: 'mappings',
   onFailure: 'mappings',
+  notCalled: 'mappings',
 };
 /** The keys a nested mapping may hold, with their types. */
 const NESTED = {
@@ -171,10 +174,11 @@ const NESTED = {
     through: 'text',
   },
   onFailure: { when: 'text', outcome: 'text', errors: 'texts', path: 'texts' },
+  notCalled: { file: 'text', why: 'text' },
 };
 
 const typeFindings = (id, contract) => {
-  const types = { ...FIELD_TYPES, trigger: contract.kind === 'job' ? 'mapping' : 'text' };
+  const types = { ...FIELD_TYPES, trigger: contract.kind === 'job' ? 'mapping' : 'textOrTexts' };
   const fix = 'Write the type data-model.md gives this key.';
   return Object.entries(types)
     .filter(([field]) => field in contract)
@@ -182,7 +186,7 @@ const typeFindings = (id, contract) => {
       const value = contract[field];
       const [ok, what] = TYPES[type];
       if (!ok(value)) return [finding(id, field, `is not ${what}.`, fix)];
-      const keys = NESTED[field];
+      const keys = field === 'trigger' && contract.kind !== 'job' ? null : NESTED[field];
       if (!keys || !(isMapping(value) || Array.isArray(value))) return [];
       return [value].flat().flatMap((item) =>
         Object.entries(item).flatMap(([key, inner]) => {
@@ -471,32 +475,173 @@ const triggerFindings = (repo, file, contract) => {
       );
     return errors;
   }
-  const route = repo.routes.find((r) => r.key === trigger);
-  if (!route)
-    return [
-      ...errors,
-      at(
-        `${trigger} is not a route in src/routes.`,
-        'Write the trigger as the route is declared (src/routes), or add the route.'
-      ),
-    ];
-  if (!repo.documented.includes(shape(trigger)))
-    errors.push(
-      at(
-        `${trigger} has no path of the same shape in docs/openapi.yaml.`,
-        'Add the path to docs/openapi.yaml, or fix the trigger.'
-      )
-    );
-  if (first !== route.file)
-    errors.push(
-      finding(
-        id,
-        'files',
-        `${first} does not declare the trigger; ${route.file} does.`,
-        'Start files with the file that declares the trigger.'
-      )
-    );
+  for (const key of triggersOf(contract)) {
+    const route = repo.routes.find((r) => r.key === key);
+    if (!route) {
+      errors.push(
+        at(
+          `${key} is not a route in src/routes nor an http event of another function in serverless.yml.`,
+          'Write the trigger as the route is declared (src/routes, serverless.yml), or add the route.'
+        )
+      );
+      continue;
+    }
+    if (!repo.documented.includes(shape(route.documentedAs ?? key)))
+      errors.push(
+        at(
+          `${key} has no path of the same shape in docs/openapi.yaml.`,
+          'Add the path to docs/openapi.yaml, or fix the trigger.'
+        )
+      );
+    if (first !== route.file)
+      errors.push(
+        finding(
+          id,
+          'files',
+          `${first} does not declare ${key}; ${route.file} does.`,
+          'Start files with the file that declares the trigger; a contract serves only routes of that one file.'
+        )
+      );
+  }
   return errors;
+};
+
+/** The keys a contract's trigger covers: `job <function>`, or each route key. */
+const triggersOf = (contract) =>
+  contract.kind === 'job' ? [`job ${contract.trigger?.function}`] : [contract.trigger].flat();
+
+/** The routes of the contract's trigger keys, in the route table of the check. */
+const routesOf = (routes, contract) =>
+  contract.kind === 'http'
+    ? triggersOf(contract)
+        .map((key) => routes.find((route) => route.key === key))
+        .filter(Boolean)
+    : [];
+
+/**
+ * Item 4: a `{param}` segment the code builds (`/${networkPath()}/…`) is keyed once per chain
+ * that `multinetwork({ blockchains: X })` on the route lets through, X a list literal in the
+ * router file whose names are exports of src/constants/blockchains.js. The route keeps the key
+ * it has in docs/openapi.yaml. Without a readable list the route keeps `{param}`.
+ */
+const expandNetwork = (root, route) => {
+  if (!route.key.includes('{param}')) return [route];
+  const name = route.statement.match(/\bmultinetwork\(\s*\{\s*blockchains:\s*(\w+)/)?.[1];
+  const items =
+    name &&
+    readSource(root, route.file).match(new RegExp(`\\b${name}\\s*=\\s*\\[([^\\]]*)\\]`))?.[1];
+  if (!items) return [route];
+  const constants = repoRequire(root, 'src/constants/blockchains.js');
+  const chains = (items.match(/\w+/g) ?? []).map((item) => constants[item]);
+  if (!chains.length || !chains.every(isText)) return [route];
+  return chains.map((chain) => ({
+    ...route,
+    key: route.key.replace('{param}', `${chain}-{env}`),
+    documentedAs: route.key,
+  }));
+};
+
+const handlerModule = (fn) => {
+  const handler = String(fn?.handler);
+  return `${handler.slice(0, handler.lastIndexOf('.'))}.js`;
+};
+
+/** Item 5: an http event (path and method) of a function other than the Express app's is a route that function serves. */
+const servedElsewhere = (functions) =>
+  Object.entries(functions).flatMap(([name, fn]) => {
+    const file = handlerModule(fn);
+    if (file === 'src/index.js') return [];
+    return list(fn?.events)
+      .map((event) => event?.http ?? event?.httpApi)
+      .filter((event) => isMapping(event) && isText(event.path) && isText(event.method))
+      .map((event) => ({
+        key: `${event.method.toUpperCase()} ${event.path.replace(/:(\w+)/g, '{$1}')}`,
+        file,
+        statement: '',
+        servedBy: name,
+        handler: String(fn.handler).slice(String(fn.handler).lastIndexOf('.') + 1),
+      }));
+  });
+
+/** The route table, the functions and the documented paths the check reads. */
+const repoOf = (root, chains) => {
+  const repo = { functions: {}, documented: documentedRoutes(root).map(shape), errors: [] };
+  try {
+    const yml = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
+    repo.functions = load(yml, { schema: SERVERLESS_SCHEMA })?.functions ?? {};
+  } catch (error) {
+    repo.errors.push(
+      `serverless.yml: does not load (${error.message.split('\n')[0]}).\n  Fix its YAML syntax.`
+    );
+  }
+  repo.routes = [
+    ...routeTable(root, chains).flatMap((route) => expandNetwork(root, route)),
+    ...servedElsewhere(repo.functions),
+  ];
+  repo.triggers = [
+    ...new Set([
+      ...repo.routes.map((route) => route.key),
+      ...Object.entries(repo.functions)
+        .filter(([, fn]) => list(fn?.events).some((event) => event?.schedule))
+        .map(([name]) => `job ${name}`),
+    ]),
+  ].sort();
+  return repo;
+};
+
+/** Item 1: `responds` names who writes the payload when no resource does. */
+const respondsFindings = (root, repo, contract) => {
+  const { id, responds } = contract;
+  const at = (what, fix) => finding(id, 'responds', what, fix);
+  const routes = routesOf(repo.routes, contract);
+  if (responds === 'function')
+    return routes.flatMap((route) => {
+      if (!route.servedBy)
+        return [
+          at(
+            `is function, and ${route.key} is served by the Express app.`,
+            'Write responds: controller, or name the resource.'
+          ),
+        ];
+      const source = readSource(root, route.file);
+      const exported = new RegExp(
+        `\\b(?:module\\.)?exports\\.${route.handler}\\s*=|module\\.exports\\s*=\\s*\\{[^}]*\\b${route.handler}\\b`
+      );
+      return exported.test(source)
+        ? []
+        : [
+            at(
+              `${route.file} does not export ${route.handler}, the handler serverless.yml names for ${route.servedBy}.`,
+              'Start files with the module that exports the handler.'
+            ),
+          ];
+    });
+  if (responds !== 'controller')
+    return [at(`${responds} is not controller or function.`, 'Write one of the two.')];
+  const controllers = list(contract.files).filter(
+    (file) => file.startsWith('src/controllers/') && existsSync(path.join(root, file))
+  );
+  return routes.flatMap((route) => {
+    const handler = handlersOf([route], { kind: 'http', trigger: route.key }).at(-1);
+    const body = controllers
+      .map((file) => definition(readSource(root, file), handler))
+      .find((text) => text.trim());
+    if (!body)
+      return [
+        at(
+          `${handler}, the last handler of ${route.key}, is defined in no listed controller.`,
+          'List the controller that defines the handler, or name the resource.'
+        ),
+      ];
+    return /\bres\.(?:status|send|json|end|sendStatus)\(/.test(body)
+      ? []
+      : [
+          at(
+            `${handler} does not write the response (res.status, res.send, res.json).`,
+            'Name the resource file that shapes the payload.'
+          ),
+        ];
+  });
 };
 
 /** Step 5: listed files exist and each requires the next; resource and cache file are required by a listed file. */
@@ -534,19 +679,41 @@ const fileFindings = (root, contract) => {
           ),
         ];
   };
-  const { resource } = contract;
-  return [
-    ...chain('files', files),
-    ...(resource.startsWith('src/resources/')
-      ? requiredByFiles('resource', resource)
-      : [
+  const { resource, responds } = contract;
+  const answer =
+    resource === undefined && responds === undefined
+      ? [
           finding(
             id,
             'resource',
-            `${resource} is not under src/resources/.`,
-            'Name the resource file that shapes the payload (src/resources/).'
+            'neither resource nor responds is set.',
+            'Name the resource file that shapes the payload, or write responds: controller (or function) when the handler writes it.'
           ),
-        ]),
+        ]
+      : resource !== undefined && responds !== undefined
+        ? [
+            finding(
+              id,
+              'responds',
+              'both resource and responds are set.',
+              'Keep resource when a resource file shapes the payload, responds otherwise.'
+            ),
+          ]
+        : resource === undefined
+          ? []
+          : resource.startsWith('src/resources/')
+            ? requiredByFiles('resource', resource)
+            : [
+                finding(
+                  id,
+                  'resource',
+                  `${resource} is not under src/resources/.`,
+                  'Name the resource file that shapes the payload (src/resources/).'
+                ),
+              ];
+  return [
+    ...chain('files', files),
+    ...answer,
     ...(contract.cache?.file ? requiredByFiles('cache', contract.cache.file) : []),
     ...list(contract.onFailure).flatMap(({ path: failurePath } = {}) => {
       if (!failurePath) return [];
@@ -568,10 +735,37 @@ const fileFindings = (root, contract) => {
 const repoRequire = (root, file) => requireFrom(path.resolve(root, file));
 
 /** The handler names a route's statement passes (`controller.<handler>`); none for a job. */
-const handlersOf = (routes, contract) => {
-  const route = contract.kind === 'http' && routes.find((r) => r.key === contract.trigger);
-  return route ? [...route.statement.matchAll(/\b(?!router\.)\w+\.(\w+)/g)].map((m) => m[1]) : [];
-};
+const handlersOf = (routes, contract) =>
+  routesOf(routes, contract).flatMap((route) =>
+    [...route.statement.matchAll(/\b(?!router\.)\w+\.(\w+)/g)].map((m) => m[1])
+  );
+
+/** Item 2b: the files of the middlewares a route's statement calls (`powerupGate('swap')`), bound by a require in the router. */
+const middlewaresOf = (root, routes, contract) =>
+  routesOf(routes, contract).flatMap((route) => {
+    if (!route.statement) return [];
+    const called = new Set([...route.statement.matchAll(/\b(\w+)\(/g)].map((m) => m[1]));
+    return [
+      ...resolved(
+        root,
+        route.file,
+        [...readSource(root, route.file).matchAll(BOUND_REQUIRE)]
+          .filter(([, names]) => names.match(/\w+/g).some((name) => called.has(name)))
+          .map((m) => m[2])
+      ),
+    ].filter(
+      (file) =>
+        file.startsWith('src/') &&
+        !file.startsWith('src/routes/') &&
+        !file.startsWith('src/controllers/')
+    );
+  });
+
+/** What a contract's routes bound the walk with: the handlers (R05) and the middlewares the statements call. */
+const contextOf = (root, routes, contract) => ({
+  handlers: handlersOf(routes, contract),
+  middlewares: middlewaresOf(root, routes, contract),
+});
 
 /**
  * Step 6: every file the feature can run, from each file the contract lists, following
@@ -622,18 +816,19 @@ const settingsRead = (root, files) =>
   );
 
 /** Every file the contract's walk reaches; `used` are the contracts named under `uses`. */
-const reachedBy = (root, contract, used, handlers) => {
+const reachedBy = (root, contract, used, { handlers, middlewares }) => {
   const starts = [
     ...list(contract.files),
     contract.resource,
     contract.cache?.file,
     ...list(contract.onFailure).flatMap((failure) => list(failure?.path)),
+    ...middlewares,
   ].filter(isText);
   return walk(root, starts, new Set(used.flatMap((other) => list(other.files))), handlers);
 };
 
 /** Step 7: outside systems against the profiles and clients the walk reaches (FR-005, FR-006, FR-007). */
-const systemFindings = (root, contract, byId, names, handlers) => {
+const systemFindings = (root, contract, byId, names, context) => {
   const { id } = contract;
   const at = (what, fix) => finding(id, 'outsideSystems', what, fix);
   const uses = list(contract.uses);
@@ -643,7 +838,7 @@ const systemFindings = (root, contract, byId, names, handlers) => {
     .map((other) =>
       finding(id, 'uses', `${other} is not a contract.`, 'Name the id of an existing contract.')
     );
-  const reached = reachedBy(root, contract, used, handlers);
+  const reached = reachedBy(root, contract, used, context);
   const callers = new Map();
   const bare = new Set();
   for (const file of reached) {
@@ -706,6 +901,40 @@ const systemFindings = (root, contract, byId, names, handlers) => {
         )
       );
   }
+  // Item 7: a reached file that opens a client outside providerCall is either a declared
+  // system or listed under notCalled with the reason the feature never calls it.
+  const declaredFiles = new Set(
+    systems.filter((system) => system?.profile === 'none').map((system) => system.file)
+  );
+  const notCalled = list(contract.notCalled);
+  for (const file of [...bare].sort())
+    if (!declaredFiles.has(file) && !notCalled.some((entry) => entry.file === file))
+      errors.push(
+        at(
+          `${file} calls out without providerCall, and the contract neither declares what it calls (profile none) nor lists it under notCalled.`,
+          'Declare the system (name, profile: none, file), or list the file under notCalled with why the feature never calls it.'
+        )
+      );
+  for (const { file } of notCalled) {
+    if (!bare.has(file))
+      errors.push(
+        finding(
+          id,
+          'notCalled',
+          `${file} is not a reached file that calls out without providerCall.`,
+          'Remove the entry: the check lists only such files.'
+        )
+      );
+    else if (declaredFiles.has(file))
+      errors.push(
+        finding(
+          id,
+          'notCalled',
+          `${file} is also declared under outsideSystems.`,
+          'Keep one: declared when the feature calls it, notCalled when it never does.'
+        )
+      );
+  }
   return { errors, reached };
 };
 
@@ -715,9 +944,74 @@ const STAGES = 'src/network-capabilities';
 
 const RATE_LIMIT = 'src/middlewares/rate-limit.js';
 
-/** R02: the code is assigned (`= 'x'`) or a property or branch value (`: 'x'`, `? 'x'`); never compared. */
-const produces = (source, code) =>
-  new RegExp(`(?:(?:^|[^=!<>])=|[:?])\\s*(['"\`])${code.replace(/\W/g, '\\$&')}\\1`).test(source);
+/**
+ * R02: the code is assigned (`= 'x'`) or a property or branch value (`: 'x'`, `? 'x'`), or it
+ * follows an HTTP status in a list (`[422, 'x', message]`, a table of status and code); never
+ * compared, never a bare list of codes.
+ */
+const producedInPlace = (source, code) =>
+  new RegExp(
+    `(?:(?:^|[^=!<>])=|[:?]|\\[\\s*[1-5]\\d\\d\\s*,)\\s*(['"\`])${code.replace(/\W/g, '\\$&')}\\1`
+  ).test(source);
+
+/** The name of the call whose argument list holds position `at` (`super`, `respond`, `Error`), or null. */
+const calleeOf = (source, at) => {
+  let depth = 0;
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const char = source[i];
+    if (char === ')') depth += 1;
+    else if (char === '(') {
+      if (depth === 0) return source.slice(0, i).match(/(\w+)\s*$/)?.[1] ?? null;
+      depth -= 1;
+    } else if (depth === 0 && /[;{}[\]]/.test(char)) return null;
+  }
+  return null;
+};
+
+const TAKES_CODE = /\b(?:error|errorCode)\b/;
+const STRING = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g;
+
+/** The callee `name` is defined, in one of the sources, with a parameter named error or errorCode. */
+const takesCode = (sources, name) =>
+  sources.some((source) => {
+    if (name === 'super')
+      return [...source.matchAll(/\bconstructor\s*\(([^)]*)\)/g)].some((m) =>
+        TAKES_CODE.test(m[1])
+      );
+    const params = [
+      source.match(new RegExp(`\\b${name}\\s*=\\s*(?:async\\s*)?\\(([^)]*)\\)\\s*=>`))?.[1],
+      source.match(new RegExp(`\\bfunction\\s+${name}\\s*\\(([^)]*)\\)`))?.[1],
+      source.match(
+        new RegExp(`\\bclass\\s+${name}\\b[^{]*\\{\\s*constructor\\s*\\(([^)]*)\\)`)
+      )?.[1],
+    ];
+    return params.some((text) => text !== undefined && TAKES_CODE.test(text));
+  });
+
+/**
+ * R02, call form: the code is also produced when it is an argument of a call whose callee takes
+ * the code (`super(message, 422, 'x')` in an error class, `new DappUrlError(m, 'x')`,
+ * `respond(res, 'x', d)`), the callee defined with a parameter named error or errorCode in a
+ * file the feature reaches.
+ * ponytail: the argument's position is not matched to the parameter's; read positions if a
+ * code ever passes as another argument of such a callee.
+ */
+const produces = (sources, code) => {
+  const quoted = new RegExp(`(['"\`])${code.replace(/\W/g, '\\$&')}\\1`, 'g');
+  return sources.some((source) => {
+    if (producedInPlace(source, code)) return true;
+    // Text inside string literals (a `;` in a message, a template's `${…}`) would end the
+    // call early; blank it, keeping every position.
+    const flat = source.replace(
+      STRING,
+      (text) => `${text[0]}${'_'.repeat(text.length - 2)}${text.at(-1)}`
+    );
+    return [...source.matchAll(quoted)].some((m) => {
+      const callee = calleeOf(flat, m.index);
+      return callee !== null && takesCode(sources, callee);
+    });
+  });
+};
 
 /** The trigger is under an `app.use('<prefix>', txRateLimit)` of src/index.js (R7). */
 const underTxLimit = (root, trigger) => {
@@ -728,22 +1022,137 @@ const underTxLimit = (root, trigger) => {
     .some((prefix) => route === prefix || route.startsWith(`${prefix}/`));
 };
 
+const NETWORK_SEGMENT = /-\{env\}|\{param\}|\{networkId\}/;
+const TRANSACTION_FORMS = ['registry', 'allowlist', 'programs'];
+
+/** Item 6: the transaction forms; `param` is the registry entry the request's {id} names. */
+const transactionFindings = (root, contract, reached, sources, add) => {
+  const { transaction } = contract;
+  if (transaction === 'none') {
+    if (reached.includes(BUILDER))
+      add(
+        'transaction',
+        `is none, and the feature reaches ${BUILDER}.`,
+        'Write transaction: { registry: <id> } with the Powerup registry entry the feature builds.'
+      );
+    return;
+  }
+  if (!isMapping(transaction)) {
+    add(
+      'transaction',
+      'is neither none nor a mapping.',
+      `Write none, or one of ${TRANSACTION_FORMS.join(', ')}.`
+    );
+    return;
+  }
+  const forms = TRANSACTION_FORMS.filter((key) => key in transaction);
+  for (const key of Object.keys(transaction).filter(
+    (k) => ![...TRANSACTION_FORMS, 'feePayer', 'signing'].includes(k)
+  ))
+    add(
+      'transaction',
+      `${key} is not a key of transaction.`,
+      `Keys: ${[...TRANSACTION_FORMS, 'feePayer', 'signing'].join(', ')}.`
+    );
+  for (const key of ['feePayer', 'signing'].filter((k) => k in transaction))
+    if (!isText(transaction[key]))
+      add('transaction', `${key} is not a string.`, 'Write a sentence.');
+  if (forms.length !== 1) {
+    add(
+      'transaction',
+      `names ${forms.join(' and ') || 'no form'}; it takes exactly one of ${TRANSACTION_FORMS.join(', ')}.`,
+      'registry: the Powerup registry entry; allowlist: the constant the build checks programs against; programs: the names the builder code uses.'
+    );
+    return;
+  }
+  const [form] = forms;
+  if (form === 'registry') {
+    const { POWERUPS } = repoRequire(root, 'src/services/solana/powerups/registry.js');
+    if (transaction.registry === 'param') {
+      if (!triggersOf(contract).some((key) => key.includes('{id}')))
+        add(
+          'transaction',
+          'registry param needs an {id} in the trigger.',
+          'Name the registry entry the feature builds.'
+        );
+      for (const [entryId, entry] of Object.entries(POWERUPS ?? {}))
+        if (entry?.adapter && !list(entry.programIds).length)
+          add(
+            'transaction',
+            `POWERUPS.${entryId} has an adapter and declares no programIds, and the request's id can name it.`,
+            'Declare the programs in the registry entry.'
+          );
+      return;
+    }
+    const entry = POWERUPS?.[transaction.registry];
+    if (!entry)
+      add(
+        'transaction',
+        `${transaction.registry} is not an entry of POWERUPS (src/services/solana/powerups/registry.js).`,
+        'Name a registry entry.'
+      );
+    else if (!list(entry.programIds).length)
+      add(
+        'transaction',
+        `POWERUPS.${transaction.registry} declares no programIds.`,
+        'Declare the programs in the registry entry, or write allowlist: <constant> when the build checks programs against its own list.'
+      );
+  } else if (form === 'allowlist') {
+    const name = transaction.allowlist;
+    const checked =
+      isText(name) &&
+      /^\w+$/.test(name) &&
+      sources.some(
+        (source) =>
+          new RegExp(`\\b(?:const|let|var)\\s+${name}\\s*=`).test(source) &&
+          new RegExp(`\\b${name}\\.(?:has|includes)\\(`).test(source)
+      );
+    if (!checked)
+      add(
+        'transaction',
+        `allowlist ${name} is not a constant that a reached file defines and checks programs against (${name}.has or ${name}.includes).`,
+        'Name the constant the build compares the compiled programs with.'
+      );
+  } else {
+    const names = transaction.programs;
+    if (!Array.isArray(names) || !names.length || !names.every(isText))
+      add('transaction', 'programs is not a non-empty list of names.', 'List the names.');
+    else
+      for (const name of names.filter(
+        (n) =>
+          !sources.some((source) => new RegExp(`\\b${n.replace(/\W/g, '\\$&')}\\b`).test(source))
+      ))
+        add(
+          'transaction',
+          `program ${name} is a name no file this feature reaches uses.`,
+          'Name the constant or instruction builder the code uses (never an address).'
+        );
+  }
+};
+
 /** Step 8: errors, networks, availability, stage switch, rate-limit tier and transaction (R7, R8). */
 const valueFindings = (root, repo, contract, reached) => {
-  const { id, availability, stageSwitch, transaction } = contract;
+  const { id, availability, stageSwitch } = contract;
   const errors = [];
   const add = (field, what, fix) => errors.push(finding(id, field, what, fix));
+  const keys = triggersOf(contract);
 
   // R16: every route passes the rate-limit middleware of its tier, which answers 429 in enforce mode.
   const limiter = contract.kind === 'http' && ['global', 'tx'].includes(contract.limits?.rateLimit);
-  const sources = [...reached, ERROR_HANDLER, ...(limiter ? [RATE_LIMIT] : [])]
+  const reachedSources = reached
     .filter((file) => existsSync(path.join(root, file)))
     .map((file) => readSource(root, file));
+  const sources = [
+    ...reachedSources,
+    ...[ERROR_HANDLER, ...(limiter ? [RATE_LIMIT] : [])]
+      .filter((file) => existsSync(path.join(root, file)))
+      .map((file) => readSource(root, file)),
+  ];
   const codes = list(contract.errors).map((error) => error.code);
-  for (const code of codes.filter((c) => !sources.some((source) => produces(source, c))))
+  for (const code of codes.filter((c) => !produces(sources, c)))
     add(
       'errors',
-      `code ${code} is not produced (assigned or a property value) by the files this feature reaches, ${ERROR_HANDLER} or ${RATE_LIMIT}.`,
+      `code ${code} is not produced (assigned, a property value, or passed to a callee that takes the code) by the files this feature reaches, ${ERROR_HANDLER} or ${RATE_LIMIT}.`,
       'Remove it, or name the code the code produces.'
     );
   for (const code of list(contract.onFailure).flatMap((failure) => list(failure?.errors)))
@@ -754,48 +1163,66 @@ const valueFindings = (root, repo, contract, reached) => {
         'List it under errors, or remove it here.'
       );
 
-  const networks = list(contract.networks);
-  const known = repoRequire(root, 'src/constants/networks.js').map((network) => network.id);
-  if (networks.length === 0)
-    add(
-      'networks',
-      'is empty.',
-      'List the network ids the feature serves (src/constants/networks.js).'
-    );
-  for (const network of networks.filter((n) => !known.includes(n)))
-    add(
-      'networks',
-      `${network} is not a network id in src/constants/networks.js.`,
-      'Use an id from src/constants/networks.js.'
-    );
+  if (contract.networks === 'none') {
+    if (keys.some((key) => NETWORK_SEGMENT.test(key)))
+      add(
+        'networks',
+        'is none, and a trigger names a network in its path.',
+        'List the network ids the feature serves (src/constants/networks.js).'
+      );
+  } else {
+    const networks = list(contract.networks);
+    const known = repoRequire(root, 'src/constants/networks.js').map((network) => network.id);
+    if (networks.length === 0)
+      add(
+        'networks',
+        'is empty.',
+        'List the network ids the feature serves (src/constants/networks.js), or write none when no trigger names a network.'
+      );
+    for (const network of networks.filter((n) => !known.includes(n)))
+      add(
+        'networks',
+        `${network} is not a network id in src/constants/networks.js.`,
+        'Use an id from src/constants/networks.js.'
+      );
+  }
 
-  const route = contract.kind === 'http' && repo.routes.find((r) => r.key === contract.trigger);
-  if (route) {
+  for (const route of routesOf(repo.routes, contract)) {
     if (availability === 'not-region-gated') {
       // R06: the route's own statement, or a router.use that gates every route of the router.
       const gatesAll = /\brouter\.use\([^;]*\bpowerupGate\(/.test(readSource(root, route.file));
       if (gatesAll || route.statement.includes('powerupGate('))
         add(
           'availability',
-          `${route.file} puts the route behind powerupGate, so it is region-gated.`,
+          `${route.file} puts ${route.key} behind powerupGate, so it is region-gated.`,
           'Write availability: { capability: <name> } with the capability powerupGate checks.'
         );
     } else if (typeof availability?.capability === 'string') {
       const name = availability.capability;
       const gate = route.statement.match(/powerupGate\(\s*['"]([\w-]+)['"]/)?.[1];
-      if (gate !== name && gate !== 'param')
-        add(
-          'availability',
-          `the route is not behind powerupGate('${name}') or powerupGate('param').`,
-          'Gate the route, or write the capability the route is gated on.'
-        );
-      const { DEFAULT_TABLE } = repoRequire(root, 'src/availability/availability-table.js');
-      if (!DEFAULT_TABLE?.capabilities?.[name])
-        add(
-          'availability',
-          `${name} has no row in DEFAULT_TABLE.capabilities (src/availability/availability-table.js).`,
-          'Add the row, or write the capability the table holds.'
-        );
+      if (name === 'param') {
+        // Item 6: the capability is the request's id; an id with no row is decided as offered.
+        if (gate !== 'param')
+          add(
+            'availability',
+            `capability param needs ${route.key} behind powerupGate('param').`,
+            'Write the capability the route is gated on.'
+          );
+      } else {
+        if (gate !== name && gate !== 'param')
+          add(
+            'availability',
+            `the route is not behind powerupGate('${name}') or powerupGate('param').`,
+            'Gate the route, or write the capability the route is gated on.'
+          );
+        const { DEFAULT_TABLE } = repoRequire(root, 'src/availability/availability-table.js');
+        if (!DEFAULT_TABLE?.capabilities?.[name])
+          add(
+            'availability',
+            `${name} has no row in DEFAULT_TABLE.capabilities (src/availability/availability-table.js).`,
+            'Add the row, write the capability the table holds, or write capability: param when the route is gated on the request id.'
+          );
+      }
     } else {
       add(
         'availability',
@@ -805,7 +1232,16 @@ const valueFindings = (root, repo, contract, reached) => {
     }
 
     const rateLimit = contract.limits?.rateLimit;
-    const expected = underTxLimit(root, contract.trigger) ? 'tx' : 'global';
+    if (route.servedBy) {
+      if (rateLimit !== 'none')
+        add(
+          'limits',
+          `rateLimit is ${rateLimit}, and ${route.key} is served by the ${route.servedBy} function, which the Express rate limit never sees: rateLimit: none.`,
+          'Write rateLimit: none.'
+        );
+      continue;
+    }
+    const expected = underTxLimit(root, route.key) ? 'tx' : 'global';
     if (rateLimit !== expected)
       add(
         'limits',
@@ -827,6 +1263,13 @@ const valueFindings = (root, repo, contract, reached) => {
             `section ${stageSwitch.section} is missing from ${file}.`,
             'Name a section every stage file declares.'
           );
+    } else if (stageSwitch?.powerup === 'param') {
+      if (!keys.some((key) => key.includes('{id}')))
+        add(
+          'stageSwitch',
+          'powerup param needs an {id} in the trigger.',
+          'Name the powerup the stage files switch.'
+        );
     } else if (typeof stageSwitch?.powerup === 'string') {
       if (!stages.some(([, stage]) => stage.powerups?.[stageSwitch.powerup]))
         add(
@@ -843,50 +1286,21 @@ const valueFindings = (root, repo, contract, reached) => {
     }
   }
 
-  if (transaction === 'none') {
-    if (reached.includes(BUILDER))
-      add(
-        'transaction',
-        `is none, and the feature reaches ${BUILDER}.`,
-        'Write transaction: { registry: <id> } with the Powerup registry entry the feature builds.'
-      );
-  } else if (typeof transaction?.registry === 'string') {
-    const { POWERUPS } = repoRequire(root, 'src/services/solana/powerups/registry.js');
-    const entry = POWERUPS?.[transaction.registry];
-    if (!entry)
-      add(
-        'transaction',
-        `${transaction.registry} is not an entry of POWERUPS (src/services/solana/powerups/registry.js).`,
-        'Name a registry entry.'
-      );
-    else if (!list(entry.programIds).length)
-      add(
-        'transaction',
-        `POWERUPS.${transaction.registry} declares no programIds.`,
-        'Declare the programs in the registry entry.'
-      );
-  } else {
-    add('transaction', 'is neither none nor { registry }.', 'Write one of the two.');
-  }
+  transactionFindings(root, contract, reached, reachedSources, add);
   return errors;
 };
 
 /** Step 9: every route and scheduled function has a contract or an entry in the uncovered list (FR-008). */
-const uncoveredFindings = (repo, all, uncovered) => {
-  const covered = all
+const coveredBy = (all) =>
+  all
     .map(({ contract }) => contract)
     .filter((contract) => contract && typeof contract === 'object')
-    .map((contract) =>
-      contract.kind === 'job' ? `job ${contract.trigger?.function}` : contract.trigger
-    );
-  const jobs = Object.entries(repo.functions)
-    .filter(([, fn]) => list(fn?.events).some((event) => event?.schedule))
-    .map(([name]) => `job ${name}`);
-  const found = [...new Set([...repo.routes.map((route) => route.key), ...jobs])]
-    .filter((key) => !covered.includes(key))
-    .sort();
+    .flatMap(triggersOf);
+
+const uncoveredFindings = (repo, all, uncovered) => {
+  const covered = coveredBy(all);
   return againstList(
-    found,
+    repo.triggers.filter((key) => !covered.includes(key)),
     uncovered,
     'uncovered trigger',
     "Add a contract for it next to its route. Adding it to UNCOVERED_TRIGGERS needs the owner's agreement.",
@@ -903,31 +1317,22 @@ const run = (root, chains, lists = {}) => {
   const all = loadContracts(root);
   const shapes = all.map(shapeFindings);
   const loaded = all.filter((_, i) => !shapes[i].length);
-  const repo = {
-    routes: routeTable(root, chains),
-    documented: documentedRoutes(root).map(shape),
-    functions: {},
-  };
-  const errors = shapes.flat();
-  try {
-    const yml = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
-    repo.functions = load(yml, { schema: SERVERLESS_SCHEMA })?.functions ?? {};
-  } catch (error) {
-    errors.push(
-      `serverless.yml: does not load (${error.message.split('\n')[0]}).\n  Fix its YAML syntax.`
-    );
-  }
+  const repo = repoOf(root, chains);
+  const errors = [...shapes.flat(), ...repo.errors];
   const byId = new Map(loaded.map(({ contract }) => [contract.id, contract]));
   const { PROVIDER_NAMES: names } = repoRequire(root, PROFILES);
   errors.push(
     ...loaded.flatMap(({ contract }) => secretFindings(contract)),
     ...identityFindings(root, loaded, all),
     ...loaded.flatMap(({ path: file, contract }) => {
-      const handlers = handlersOf(repo.routes, contract);
-      const systems = systemFindings(root, contract, byId, names, handlers);
+      const context = contextOf(root, repo.routes, contract);
+      const systems = systemFindings(root, contract, byId, names, context);
       return [
         ...triggerFindings(repo, file, contract),
         ...fileFindings(root, contract),
+        ...(contract.responds === undefined || contract.resource !== undefined
+          ? []
+          : respondsFindings(root, repo, contract)),
         ...systems.errors,
         ...valueFindings(root, repo, contract, systems.reached),
       ];
@@ -936,7 +1341,7 @@ const run = (root, chains, lists = {}) => {
   // R11: a contract that fails step 1 is not rendered, so the index, its page and the
   // trigger it covers wait until it loads.
   if (loaded.length < all.length) return { errors, rendered: new Map() };
-  const rendered = render(root, chains, loaded, repo.routes);
+  const rendered = render(root, chains, loaded, repo);
   errors.push(
     ...uncoveredFindings(repo, all, lists.uncovered ?? UNCOVERED_TRIGGERS),
     ...generatedFindings(root, rendered)
@@ -956,7 +1361,9 @@ const CANNOT_JUDGE = [
   'The HTTP status of each error pair, and that the list of errors is complete.',
   'What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).',
   'Page sizes, paging and every limit other than the rate-limit tier.',
-  'That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).',
+  'That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses and a middleware only when the route statement calls it, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).',
+  'That a file under `notCalled` is never called by the feature: the check proves the file is reached and opens a client outside `providerCall`, a person confirms the `why`. A system called from a file the walk never reaches, or through a client the check does not recognise, is not seen at all.',
+  'For a transaction: the fee payer and the signing note, and, under `programs`, that the list is complete (the check proves each name is used by the reached code, not that no other program can be called).',
 ];
 
 /** A Markdown table cell: no pipe ends it early (nor a backslash that would unescape one), no newline breaks the row. */
@@ -971,17 +1378,28 @@ const code = (text) => `\`${text}\``;
 const label = (text) => `"${cell(text).replace(/"/g, '#quot;')}"`;
 
 const triggerText = ({ kind, trigger }) =>
-  kind === 'job' ? `job ${trigger?.function}, ${trigger?.schedule}` : String(trigger);
+  kind === 'job' ? `job ${trigger?.function}, ${trigger?.schedule}` : [trigger].flat().join(', ');
+const PARAM = "the one the request's {id} names";
 const availabilityText = ({ availability }) =>
   availability === 'not-region-gated'
     ? 'not region-gated'
-    : `region-gated, capability ${code(availability?.capability)}`;
+    : availability?.capability === 'param'
+      ? `region-gated, capability ${PARAM} (an id with no row in the availability table is offered everywhere)`
+      : `region-gated, capability ${code(availability?.capability)}`;
 const switchText = ({ stageSwitch }) =>
   stageSwitch === 'none'
     ? 'none'
     : Object.entries(stageSwitch ?? {})
-        .map(([kind, name]) => `${kind} ${code(name)}`)
+        .map(([kind, name]) => `${kind} ${name === 'param' ? PARAM : code(name)}`)
         .join(', ');
+const transactionText = ({ transaction }) => {
+  if (transaction === 'none') return 'none';
+  if (transaction?.registry === 'param') return `registry entry ${PARAM}`;
+  if (transaction?.registry) return `registry ${code(transaction.registry)}`;
+  if (transaction?.allowlist)
+    return `built and checked against the allowlist ${code(transaction.allowlist)}`;
+  return `built without a program allowlist; programs named in the code: ${list(transaction?.programs).map(code).join(', ')}`;
+};
 const valueText = (value) =>
   value && typeof value === 'object'
     ? Object.entries(value)
@@ -990,19 +1408,25 @@ const valueText = (value) =>
     : String(value);
 
 /** One row per fact; `check` when the check proves it against the code, `reviewer` when a person does (FR-012). */
-const facts = (contract) => {
+const facts = (contract, answer) => {
   const { cache, limits = {}, transaction } = contract;
   const optional = (key, name) => (contract[key] ? [[name, contract[key], 'reviewer']] : []);
   return [
     ['Trigger', code(triggerText(contract)), 'check'],
     ['Summary', contract.summary, 'reviewer'],
     ['Owner', contract.owner, 'reviewer'],
-    ['Networks', list(contract.networks).map(code).join(', '), 'check'],
+    [
+      'Networks',
+      contract.networks === 'none'
+        ? 'none (no trigger names a network)'
+        : list(contract.networks).map(code).join(', '),
+      'check',
+    ],
     ['Availability', availabilityText(contract), 'check'],
     ['Stage switch', switchText(contract), 'check'],
     ['Files', list(contract.files).map(code).join(' → '), 'check'],
     ['Order of the files as the flow', 'as listed in Files', 'reviewer'],
-    ['Resource', code(contract.resource), 'check'],
+    answer,
     ...optional('providerChoice', 'Provider choice'),
     ...(cache?.file
       ? [
@@ -1014,11 +1438,9 @@ const facts = (contract) => {
     ...Object.entries(limits)
       .filter(([key]) => key !== 'rateLimit')
       .map(([key, value]) => [`Limit ${key}`, valueText(value), 'reviewer']),
-    [
-      'Transaction',
-      transaction === 'none' ? 'none' : `registry ${code(transaction?.registry)}`,
-      'check',
-    ],
+    ['Transaction', transactionText(contract), 'check'],
+    ...(transaction?.feePayer ? [['Fee payer', transaction.feePayer, 'reviewer']] : []),
+    ...(transaction?.signing ? [['Signing', transaction.signing, 'reviewer']] : []),
     ['Uses', list(contract.uses).map(code).join(', ') || 'none', 'check'],
     ...optional('simulation', 'Simulation'),
     ...optional('fallbackProvider', 'Fallback provider'),
@@ -1026,7 +1448,7 @@ const facts = (contract) => {
 };
 
 /** One contract's page and index row (data-model.md "Generated page", R12). */
-const page = (root, file, contract, byId, names, handlers) => {
+const page = (root, file, contract, byId, names, context, routes) => {
   const sources = new Map();
   const source = (f) => {
     if (!sources.has(f)) sources.set(f, readSource(root, f));
@@ -1034,13 +1456,13 @@ const page = (root, file, contract, byId, names, handlers) => {
   };
   const reaches = new Map();
   const reachOf = (f) => {
-    if (!reaches.has(f)) reaches.set(f, walk(root, [f], new Set(), handlers));
+    if (!reaches.has(f)) reaches.set(f, walk(root, [f], new Set(), context.handlers));
     return reaches.get(f);
   };
   const used = list(contract.uses)
     .map((other) => byId.get(other))
     .filter(Boolean);
-  const reached = reachedBy(root, contract, used, handlers);
+  const reached = reachedBy(root, contract, used, context);
   const systems = [
     ...list(contract.outsideSystems).map((system) => ({ ...system, via: system.through })),
     ...list(contract.uses).flatMap((other) =>
@@ -1066,10 +1488,42 @@ const page = (root, file, contract, byId, names, handlers) => {
   const files = list(contract.files);
   const failures = list(contract.onFailure);
   const chains = [files, ...failures.map((failure) => list(failure?.path))];
+  const { middlewares } = context;
   const ids = new Map();
-  for (const f of chains.flat()) if (!ids.has(f)) ids.set(f, `n${ids.size + 1}`);
+  for (const f of [...chains.flat(), ...middlewares])
+    if (!ids.has(f)) ids.set(f, `n${ids.size + 1}`);
+  const handlerNames = routesOf(routes, contract).map((route) =>
+    route.servedBy
+      ? route.handler
+      : handlersOf([route], { kind: 'http', trigger: route.key }).at(-1)
+  );
+  const answeringController = files.find(
+    (f) =>
+      f.startsWith('src/controllers/') &&
+      existsSync(path.join(root, f)) &&
+      handlerNames.some((name) => definition(source(f), name).trim())
+  );
   const answering =
-    files.find((f) => requiresOf(root, f).has(contract.resource)) ?? files[0] ?? null;
+    contract.resource !== undefined
+      ? (files.find((f) => requiresOf(root, f).has(contract.resource)) ?? files[0] ?? null)
+      : contract.responds === 'controller'
+        ? (answeringController ?? files[0] ?? null)
+        : (files[0] ?? null);
+  const handlerList = [...new Set(handlerNames)].map(code).join(', ');
+  const answer =
+    contract.resource !== undefined
+      ? ['Resource', code(contract.resource), 'check']
+      : contract.responds === 'function'
+        ? ['Response', `written by the handler ${handlerList} of ${code(files[0])}`, 'check']
+        : [
+            'Response',
+            `written by the controller handler ${handlerList}, no resource file`,
+            'check',
+          ];
+  const answerLabel =
+    contract.resource !== undefined
+      ? `shaped by ${contract.resource}`
+      : `written by ${[...new Set(handlerNames)].join(', ')}`;
   const node = (f) => ids.get(f) ?? 'n0';
   const statuses = (codes) =>
     [
@@ -1090,12 +1544,15 @@ const page = (root, file, contract, byId, names, handlers) => {
         ? [`  e${i}[/${label(`${statuses(failure.errors)} ${failure.errors.join(', ')}`)}/]`]
         : []
     ),
-    `  r0([${label(`shaped by ${contract.resource}`)}])`,
+    `  r0([${label(answerLabel)}])`,
   ];
   const cacheUser = files.find((f) => requiresOf(root, f).has(contract.cache?.file));
   const edges = [
     ...(files.length ? [`  ${['n0', ...files.map(node)].join(' --> ')}`] : []),
     ...(cacheUser ? [`  ${node(cacheUser)} -.-> c0`] : []),
+    ...(files.length
+      ? middlewares.map((f) => `  ${node(files[0])} -->|${label('middleware')}| ${node(f)}`)
+      : []),
     ...chains.flatMap((chain, c) => [
       ...(c === 0
         ? []
@@ -1113,7 +1570,9 @@ const page = (root, file, contract, byId, names, handlers) => {
       const drawn = callers(system).filter((f) => ids.has(f));
       const from = drawn.length
         ? drawn
-        : chains.map((chain) => deepest(chain, system)).filter(Boolean);
+        : [...chains, ...middlewares.map((f) => [f])]
+            .map((chain) => deepest(chain, system))
+            .filter(Boolean);
       return from.map((f) =>
         system.via
           ? `  ${node(f)} -.->|${label(`via ${system.via}`)}| s${i}`
@@ -1132,6 +1591,7 @@ const page = (root, file, contract, byId, names, handlers) => {
       .filter((system) => system?.profile === 'none')
       .map((system) => [system.file, system.name])
   );
+  const notCalled = new Map(list(contract.notCalled).map((entry) => [entry.file, entry.why]));
 
   const text = [
     `# ${contract.id}`,
@@ -1152,7 +1612,7 @@ const page = (root, file, contract, byId, names, handlers) => {
     '',
     '## Facts',
     '',
-    ...table(['Fact', 'Value', 'Checked by'], facts(contract)),
+    ...table(['Fact', 'Value', 'Checked by'], facts(contract, answer)),
     '',
     '`check` means `npm run check:contracts` proves the value against the code; `reviewer` means a person confirms it.',
     '',
@@ -1189,15 +1649,15 @@ const page = (root, file, contract, byId, names, handlers) => {
       list(contract.errors).map((error) => [error?.status, code(error?.code)])
     ),
     '',
-    '## Reached code that calls out without a provider profile (not judged by the check)',
+    '## Reached code that calls out without a provider profile',
     '',
     ...(bare.length
       ? [
-          "A file is listed here because a file on the feature's path imports it; the feature may never call it. Only a file marked as declared is one the contract says the feature reaches.",
+          "A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.",
           '',
           ...bare.map(
             (f) =>
-              `- ${code(f)}${declaredBare.has(f) ? `, declared as "${declaredBare.get(f)}"` : ''}`
+              `- ${code(f)}${declaredBare.has(f) ? `, declared as "${cell(declaredBare.get(f))}"` : ''}${notCalled.has(f) ? `, not called: ${cell(notCalled.get(f))}` : ''}`
           ),
         ]
       : ['None.']),
@@ -1210,14 +1670,28 @@ const page = (root, file, contract, byId, names, handlers) => {
   const index = [
     `[${contract.id}](${contract.id}.md)`,
     code(triggerText(contract)),
-    list(contract.networks).map(code).join(', '),
+    contract.networks === 'none' ? 'none' : list(contract.networks).map(code).join(', '),
     systems.map((system) => system.name).join(', '),
     contract.availability === 'not-region-gated'
       ? 'no'
-      : `yes, ${code(contract.availability?.capability)}`,
+      : contract.availability?.capability === 'param'
+        ? "yes, by the request's id"
+        : `yes, ${code(contract.availability?.capability)}`,
     contract.owner,
   ];
-  return { text, index };
+  const sorted = (values) => [...new Set(values)].sort();
+  const entry = {
+    id: contract.id,
+    kind: contract.kind,
+    version: contract.version,
+    owner: contract.owner,
+    contract: file,
+    page: `${FEATURES}/${contract.id}.md`,
+    networks: contract.networks === 'none' ? [] : sorted(list(contract.networks)),
+    triggers: sorted(triggersOf(contract)),
+    parties: sorted(systems.map((system) => system.name)),
+  };
+  return { text, index, entry };
 };
 
 /**
@@ -1228,22 +1702,41 @@ export const render = (
   root,
   chains,
   loaded = validContracts(root),
-  routes = routeTable(root, chains)
+  repo = repoOf(root, chains)
 ) => {
   const out = new Map();
   if (!loaded.length) return out;
+  const { routes } = repo;
   const byId = new Map(loaded.map(({ contract }) => [contract.id, contract]));
   const { PROVIDER_NAMES: names } = repoRequire(root, PROFILES);
   const rows = [];
+  const entries = [];
   const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   for (const { path: file, contract } of [...loaded].sort((a, b) =>
     byText(a.contract.id, b.contract.id)
   )) {
-    const handlers = handlersOf(routes, contract);
-    const { text, index } = page(root, file, contract, byId, names, handlers);
+    const context = contextOf(root, routes, contract);
+    const { text, index, entry } = page(root, file, contract, byId, names, context, routes);
     out.set(`${FEATURES}/${contract.id}.md`, text);
     rows.push(index);
+    entries.push(entry);
   }
+  // Item 8: the machine-readable twin of the index, in the frontend's top-level shape; the
+  // uncovered list is derived from the code, which the check holds equal to UNCOVERED_TRIGGERS.
+  const covered = coveredBy(loaded);
+  out.set(
+    `${FEATURES}/index.json`,
+    `${JSON.stringify(
+      {
+        format: 1,
+        repository: 'salmon-wallet-backend',
+        features: entries,
+        uncovered: repo.triggers.filter((key) => !covered.includes(key)),
+      },
+      null,
+      2
+    )}\n`
+  );
   out.set(
     `${FEATURES}/README.md`,
     [

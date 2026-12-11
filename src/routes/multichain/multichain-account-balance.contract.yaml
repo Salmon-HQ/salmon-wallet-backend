@@ -3,7 +3,9 @@ owner: Luca
 id: multichain-account-balance
 kind: http
 summary: Lists what a Solana or Bitcoin address holds (the native coin and, on Solana, each token), with each amount in base units and a USD price where one is known.
-trigger: 'GET /v1/{param}/account/{address}/balance'
+trigger:
+  - 'GET /v1/bitcoin-{env}/account/{address}/balance'
+  - 'GET /v1/solana-{env}/account/{address}/balance'
 networks:
   - bitcoin-mainnet
   - bitcoin-testnet
@@ -40,6 +42,13 @@ outsideSystems:
   - name: blockstream.info (Esplora)
     profile: blockstream
     settings: []
+  - name: TrustWallet asset CDN (token logos, only when the caller asks for include=logo)
+    profile: none
+    file: src/services/shared/trustwallet-service.js
+    settings: []
+notCalled:
+  - file: src/services/shared/scam-service.js
+    why: Reached because the balance resource requires resource-includes.js; the balance calls only its includeLogo, and the scam host list is read by includeBlacklisted, which only the NFT listing calls.
 cache:
   what: Each token's description (symbol, name, decimals, logo, token program), per network and mint, never per address. The same store keeps each mint's USD price and its Token-2022 display settings for 5 minutes, the CoinGecko token list for 24 hours, and the BTC price the price job writes.
   where: The stage's Redis database, shared by every instance.

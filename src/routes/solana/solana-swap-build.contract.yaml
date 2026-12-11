@@ -1,0 +1,153 @@
+version: 1
+owner: Luca
+id: solana-swap-build
+kind: http
+summary: Builds an unsigned swap transaction on Solana mainnet from the quote of the provider chosen for the caller's country and platform (0x or Jupiter), after the region and sanctions checks, then refuses it unless it calls only allowed programs, is signed by the wallet alone, passes a simulation and moves no funds beyond the swap itself; the wallet signs and sends it.
+trigger: 'GET /v1/solana-{env}/ft/swap/build'
+networks:
+  - solana-mainnet
+availability:
+  capability: swap
+stageSwitch:
+  powerup: swap
+files:
+  - src/routes/solana/solana-ft-router.js
+  - src/controllers/solana/solana-ft-controller.js
+  - src/services/solana/swap/solana-swap-build-service.js
+resource: src/resources/solana/solana-swap-build-resource.js
+providerChoice: The checks run in this order. The rate limit of transaction routes; the network must be solana-mainnet; inputMint, outputMint and publicKey must be present, Solana addresses and two different mints, and the stage file must switch swap on; then the availability gate reads the caller's country from its IP in the country database packaged with the code (the IP is sent nowhere), the platform from the x-salmon-platform header and the swap row of the availability table (the stage's AWS SSM parameter named by AVAILABILITY_TABLE_PARAMETER, which the check cannot see), which refuses the region or picks the provider, and logs the decision with the country and never the address. On a Jupiter row the wallet address is screened, first against the hand-kept block list and the Treasury sanctions list copy in Redis, then, when neither lists it, with TRM Labs, which receives the address and whose verdict is kept 24 hours by address; 0x rows are not screened here because 0x screens on its side. Then slippage and amount are read, the token descriptions decide whether both mints can be traded, and the chosen provider receives the two mints, the amount, the slippage, the wallet address as taker and Salmon's fee settings. The network's Solana node, called directly (Triton where configured, else the public cluster), receives the wallet address and the provider's instructions for the fee accounts, the wallet's token accounts, the priority fees and the simulation.
+outsideSystems:
+  - name: 0x (swap instructions; receives the mints, the amount, the slippage, the wallet address and the fee settings; every answer's signature is checked)
+    profile: zeroex
+    settings:
+      - ZEROEX_API_URL
+      - ZEROEX_API_KEY
+      - ZEROEX_DISABLED_SOURCES
+  - name: Jupiter (Metis swap build; receives the mints, the amount, the slippage, the wallet address and the fee settings)
+    profile: jupiter
+    settings:
+      - JUPITER_SWAP_API_URL
+      - JUPITER_API_KEY
+  - name: TRM Labs (sanctions screening on Jupiter rows; receives the wallet address)
+    profile: trm
+    settings:
+      - TRM_API_KEY
+  - name: Solana node of the network, called directly without the provider client
+    profile: none
+    file: src/services/solana/swap/solana-swap-build-service.js
+    settings:
+      - SWAP_FEE_BPS
+      - SWAP_FEE_ACCOUNT_OWNER
+uses:
+  - solana-fungible-token-catalog
+cache: none
+onFailure:
+  - when: The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals.
+    outcome: The request is answered 400 before the gate and before any provider call.
+    errors:
+      - invalid_parameter
+      - missing_parameter
+  - when: The stage file does not switch swap on, or the swap row is switched off.
+    outcome: The request is answered 404, the same answer as a Powerup that does not exist.
+    errors:
+      - not_found
+  - when: The caller's country is unavailable for swap or cannot be placed.
+    outcome: The request is answered 403 before any provider call.
+    errors:
+      - region_restricted
+  - when: On a Jupiter row, the wallet is on the block list or the Treasury list, or TRM Labs says it is sanctioned; or the provider refuses the taker.
+    outcome: The request is answered 403; the gate's refusal is logged with the capability, platform and country, not the address.
+    errors:
+      - wallet_restricted
+  - when: The country database cannot be opened, the Treasury list copy is missing or older than seven days on a Jupiter row, or the row names a provider with no configured credential.
+    outcome: The request is answered 503; there is no fallback to the other provider.
+    errors:
+      - upstream_unavailable
+  - when: A mint carries a Token-2022 extension the router cannot trade, or the provider refuses a token.
+    outcome: The request is answered 422.
+    errors:
+      - token_not_supported
+  - when: The provider finds no route.
+    outcome: The request is answered 404.
+    errors:
+      - no_route
+  - when: The provider's answer is unsigned or altered (0x), breaks the expected instruction shape (Jupiter), skips Salmon's fee, or the simulation shows the wallet losing more than the swap and its fees.
+    outcome: The request is answered 502 and logged; no transaction is returned.
+    errors:
+      - provider_bad_response
+      - provider_fee_mismatch
+  - when: The built transaction calls a program outside the swap allowlist, or needs a signature other than the wallet's.
+    outcome: The request is answered 502 and logged; no transaction is returned.
+    errors:
+      - provider_program_mismatch
+      - provider_signer_mismatch
+  - when: The simulation rejects the transaction.
+    outcome: The request is answered with the reason read from the logs (slippage, funds, SOL for fees, no route, unsupported token, misconfiguration) or 422 simulation_failed; no transaction is returned.
+    errors:
+      - slippage_exceeded
+      - insufficient_funds
+      - insufficient_sol
+      - simulation_failed
+      - swap_misconfigured
+  - when: The node cannot simulate, or cannot report the simulation's effect on the wallet.
+    outcome: The request is answered 503.
+    errors:
+      - simulation_unavailable
+  - when: The provider's rate limit is spent.
+    outcome: The request is answered 503.
+    errors:
+      - upstream_rate_limited
+  - when: No fee account exists for either side.
+    outcome: The swap is built without Salmon's fee and SWAP_FEE_SKIPPED is logged; the user is not blocked.
+errors:
+  - status: 400
+    code: invalid_parameter
+  - status: 400
+    code: missing_parameter
+  - status: 403
+    code: region_restricted
+  - status: 403
+    code: wallet_restricted
+  - status: 404
+    code: not_found
+  - status: 404
+    code: no_route
+  - status: 422
+    code: token_not_supported
+  - status: 422
+    code: slippage_exceeded
+  - status: 422
+    code: insufficient_funds
+  - status: 422
+    code: insufficient_sol
+  - status: 422
+    code: simulation_failed
+  - status: 429
+    code: too_many_requests
+  - status: 500
+    code: swap_misconfigured
+  - status: 502
+    code: provider_bad_response
+  - status: 502
+    code: provider_fee_mismatch
+  - status: 502
+    code: provider_program_mismatch
+  - status: 502
+    code: provider_signer_mismatch
+  - status: 503
+    code: simulation_unavailable
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: tx
+  expiry: The answer says the transaction expires 60 seconds after it was built.
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction:
+  allowlist: SWAP_ALLOWED_PROGRAMS
+  feePayer: The wallet named by publicKey pays the network fee and a compute-unit price (the 75th percentile of recent fees on the accounts the swap writes, clamped to a fixed range, or the value POWERUP_PRIORITY_FEE_MICROLAMPORTS pins); Salmon's fee, SWAP_FEE_BPS basis points of the swap, goes to the fee account of SWAP_FEE_ACCOUNT_OWNER when one exists.
+  signing: The backend never signs. The transaction is compiled with the wallet as payer and no signature, and a build that needs any other signer is refused.
+simulation: Every build is simulated on state at least as recent as the wallet's accounts were read; a rejected simulation is refused, never returned.
