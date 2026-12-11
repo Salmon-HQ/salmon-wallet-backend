@@ -281,13 +281,16 @@ const transactionEvents = async (signature, owner, locals) => {
     [signature, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }],
     locals
   );
+  // A node that lists a signature may not serve its transaction yet. Counting
+  // it as "no share change" would make the history inexact, so the read fails.
+  if (!tx) throw new Error(`transaction ${signature} is not available yet`);
   const keys = [
-    ...(tx?.transaction?.message?.accountKeys ?? []),
-    ...(tx?.meta?.loadedAddresses?.writable ?? []),
-    ...(tx?.meta?.loadedAddresses?.readonly ?? []),
+    ...(tx.transaction?.message?.accountKeys ?? []),
+    ...(tx.meta?.loadedAddresses?.writable ?? []),
+    ...(tx.meta?.loadedAddresses?.readonly ?? []),
   ];
   const events = [];
-  for (const group of tx?.meta?.innerInstructions ?? []) {
+  for (const group of tx.meta?.innerInstructions ?? []) {
     for (const ix of group.instructions) {
       if (keys[ix.programIdIndex] !== STAKING_PROGRAM) continue;
       const event = decodeStakeEvent(Buffer.from(bs58.decode(ix.data)));
@@ -301,7 +304,7 @@ const transactionEvents = async (signature, owner, locals) => {
       }
     }
   }
-  if (tx) await storeInCache(key, { events }, TX_EVENTS_TTL_SECONDS);
+  await storeInCache(key, { events }, TX_EVENTS_TTL_SECONDS);
   return events;
 };
 
@@ -309,10 +312,18 @@ const transactionEvents = async (signature, owner, locals) => {
  * The owner's share changes since `since` (epoch ms), oldest first, read from
  * its own transactions: its address is an account of every stake, unstake and
  * cancel. Failed transactions are skipped; each one is read once.
+ *
+ * `completeFrom` is the moment (epoch ms) from which no share change is
+ * missing: `since`, or later when the owner has more transactions than the
+ * bounds read. A history is exact only over records from then on.
+ *
+ * @returns {Promise<{events: Array, completeFrom: number}>}
  */
 const ownerEvents = async (owner, since, locals) => {
   const signatures = [];
   let before;
+  // Block time (s) of the newest transaction left unread, when one was.
+  let unreadAt = null;
   for (let pages = 0; pages < MAX_SIGNATURE_PAGES; pages += 1) {
     const page = await rpc(
       'getSignaturesForAddress',
@@ -321,22 +332,34 @@ const ownerEvents = async (owner, since, locals) => {
     );
     if (!page?.length) break;
     const recent = page.filter((x) => (x.blockTime ?? 0) * 1000 >= since);
-    signatures.push(...recent.filter((x) => !x.err).map((x) => x.signature));
-    if (recent.length < page.length || page.length < SIGNATURE_PAGE) break;
-    before = page[page.length - 1].signature;
+    signatures.push(...recent.filter((x) => !x.err));
+    if (recent.length < page.length || page.length < SIGNATURE_PAGE) {
+      unreadAt = null;
+      break;
+    }
+    const last = page[page.length - 1];
+    before = last.signature;
+    // Still set after the last page allowed: older transactions were not listed.
+    unreadAt = last.blockTime;
+  }
+  if (signatures.length > MAX_EVENT_TRANSACTIONS) {
+    unreadAt = signatures[MAX_EVENT_TRANSACTIONS].blockTime;
   }
   const events = [];
-  for (const signature of signatures.slice(0, MAX_EVENT_TRANSACTIONS)) {
+  for (const { signature } of signatures.slice(0, MAX_EVENT_TRANSACTIONS)) {
     events.push(...(await transactionEvents(signature, owner, locals)));
   }
-  return events
-    .map((e) => ({
-      at: e.at,
-      position: e.position,
-      sharesDelta: BigInt(e.sharesDelta),
-      sharePrice: BigInt(e.sharePrice),
-    }))
-    .sort((a, b) => a.at - b.at);
+  return {
+    events: events
+      .map((e) => ({
+        at: e.at,
+        position: e.position,
+        sharesDelta: BigInt(e.sharesDelta),
+        sharePrice: BigInt(e.sharePrice),
+      }))
+      .sort((a, b) => a.at - b.at),
+    completeFrom: unreadAt === null ? since : unreadAt * 1000 + 1,
+  };
 };
 
 /** USD price of `mint`, or null: a missing price never fails the read. */
@@ -404,16 +427,20 @@ const getSkrStake = async (owner, locals, now = Date.now()) => {
     // The wallet's own list has no SKR when all of it is staked.
     catalog.logoOf(SKR_MINT),
   ]);
-  const historySince = records.length > 0 ? Math.min(...records.map((r) => r.at)) : null;
+  const recordedSince = records.length > 0 ? Math.min(...records.map((r) => r.at)) : null;
   // One record has no growth to report: skip reading the owner's transactions.
   // Without them the history is left out (empty) rather than inexact.
-  let events = [];
+  let owned = { events: [], completeFrom: recordedSince };
   if (records.length > 1 && positions.length > 0) {
-    events = await ownerEvents(owner, historySince, locals).catch((error) => {
+    owned = await ownerEvents(owner, recordedSince, locals).catch((error) => {
       console.warn(`[SKR_HISTORY] owner events unreadable: ${error.message}`);
       return null;
     });
   }
+  // An owner with more transactions than are read: only the days whose share
+  // changes were all read are listed.
+  const exactRecords = owned ? records.filter((r) => r.at >= owned.completeFrom) : records;
+  const historySince = exactRecords.length > 0 ? Math.min(...exactRecords.map((r) => r.at)) : null;
 
   return {
     mint: SKR_MINT,
@@ -450,11 +477,11 @@ const getSkrStake = async (owner, locals, now = Date.now()) => {
               : null,
           stakedSince: since,
           history:
-            events === null
+            owned === null
               ? []
               : exactHistory(
-                  records,
-                  events.filter((e) => e.position === position.address),
+                  exactRecords,
+                  owned.events.filter((e) => e.position === position.address),
                   position.shares
                 ),
         };

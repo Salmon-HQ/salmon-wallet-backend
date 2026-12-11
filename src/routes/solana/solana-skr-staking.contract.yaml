@@ -44,7 +44,7 @@ onFailure:
     outcome: The request is answered 500; with a stale copy, that copy is served and the failure is logged.
     errors:
       - server_error
-  - when: The owner's transactions cannot be read.
+  - when: The owner's transactions cannot be read, or the node lists one it cannot serve yet.
     outcome: The positions are served with an empty history, never an inexact one, and SKR_HISTORY is logged.
   - when: The SKR price or SKR logo cannot be read.
     outcome: The answer is served with usdPrice or logo null; the price miss is logged as STAKING_PRICE and the logo miss as CATALOG_LOGO.
@@ -71,7 +71,7 @@ errors:
     code: server_error
 limits:
   rateLimit: global
-  history: The reward history reads at most 5 pages of 1000 signatures and at most 200 transactions of the owner; an address with more activity gets the most recent part.
+  history: The reward history reads at most 5 pages of 1000 signatures and at most 200 transactions of the owner; an address with more activity gets the history of the most recent days, those whose transactions were all read, and the date the history starts from moves forward with it.
   firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
 transaction: none
 uses: []
