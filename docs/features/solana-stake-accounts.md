@@ -2,7 +2,7 @@
 
 Generated from `src/routes/solana/solana-stake-accounts.contract.yaml` by `npm run generate:contracts`. Never edit this page by hand: change the contract and run the command.
 
-Lists the SOL stake accounts an address controls, with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs.
+Lists the SOL stake accounts an address can withdraw from (an account it only manages as staker, whose SOL someone else withdraws, is left out), with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs.
 
 ## Flow
 
@@ -36,7 +36,7 @@ flowchart TD
 | Fact | Value | Checked by |
 | --- | --- | --- |
 | Trigger | `GET /v1/solana-{env}/account/{address}/stakes` | check |
-| Summary | Lists the SOL stake accounts an address controls, with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs. | reviewer |
+| Summary | Lists the SOL stake accounts an address can withdraw from (an account it only manages as staker, whose SOL someone else withdraws, is left out), with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs. | reviewer |
 | Owner | Luca | reviewer |
 | Networks | `solana-mainnet`, `solana-testnet`, `solana-devnet` | check |
 | Availability | not region-gated | check |
