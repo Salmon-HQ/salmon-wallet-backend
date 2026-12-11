@@ -2,7 +2,7 @@
 
 Generated from `src/routes/solana/solana-nft-transfer.contract.yaml` by `npm run generate:contracts`. Never edit this page by hand: change the contract and run the command.
 
-Builds, for the NFT the wallet names, a transaction that sends it to another address, which the wallet's owner signs and sends; the backend checks first that the token is an NFT it can move and, when the asset index says who holds it, that the requester is the holder, and it never signs.
+Builds, for the NFT the wallet names, a transaction that sends it to another address, which the wallet's owner signs and sends; the backend checks first that the token is an NFT it can move and, when the asset index says who holds it, that the owner named in the request is the holder; the request itself proves nothing about who sends it, so what stops anyone else is that only the owner's signature, made on the owner's device, makes the transaction valid. The backend never signs.
 
 ## Flow
 
@@ -54,7 +54,7 @@ flowchart TD
 | Fact | Value | Checked by |
 | --- | --- | --- |
 | Trigger | `POST /v1/solana-{env}/nft/{mintAddress}/transfer` | check |
-| Summary | Builds, for the NFT the wallet names, a transaction that sends it to another address, which the wallet's owner signs and sends; the backend checks first that the token is an NFT it can move and, when the asset index says who holds it, that the requester is the holder, and it never signs. | reviewer |
+| Summary | Builds, for the NFT the wallet names, a transaction that sends it to another address, which the wallet's owner signs and sends; the backend checks first that the token is an NFT it can move and, when the asset index says who holds it, that the owner named in the request is the holder; the request itself proves nothing about who sends it, so what stops anyone else is that only the owner's signature, made on the owner's device, makes the transaction valid. The backend never signs. | reviewer |
 | Owner | Luca | reviewer |
 | Networks | `solana-mainnet`, `solana-testnet`, `solana-devnet` | check |
 | Availability | not region-gated | check |

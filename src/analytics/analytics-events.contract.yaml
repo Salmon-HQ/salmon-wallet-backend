@@ -2,7 +2,7 @@ version: 1
 owner: Luca
 id: analytics-events
 kind: http
-summary: Takes the wallet's anonymous usage events in batches, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4, with the time of transaction events cut to the day; it runs as its own function, apart from the wallet API.
+summary: Takes the wallet's usage events in batches, which carry a random id made when the wallet is installed and never an address or a name, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4; a transaction event keeps only its day, and any other event reaches Google Analytics 4 with the hour it arrived; it runs as its own function, apart from the wallet API.
 trigger: 'POST /v1/events'
 networks: none
 availability: not-region-gated
@@ -11,7 +11,7 @@ files:
   - src/analytics/handler.js
   - src/analytics/sink.js
 responds: function
-providerChoice: Where the events go is decided by ANALYTICS_SINK in the stage's configuration, which the check cannot see. The file sink, the default, appends each record as one JSON line to the file named by ANALYTICS_FILE_PATH. The ga4 sink posts them to Google Analytics 4's Measurement Protocol, up to 25 per request, with the wallet's random install id as the client id, the session id, the platform, the app version and the event's allowed fields, dated to the hour the batch arrived; the user's IP is never read by the handler and never forwarded, so Google sees only this function's address.
+providerChoice: Where the events go is decided by ANALYTICS_SINK in the stage's configuration, which the check cannot see. Production's configuration sets ga4, and staging's sets file, in the function's temporary disk, which is discarded with it. The file sink, the default where nothing is set, appends each record as one JSON line to the file named by ANALYTICS_FILE_PATH. The ga4 sink posts them to Google Analytics 4's Measurement Protocol, up to 25 per request, with the wallet's random install id as the client id, the session id, the platform, the app version and the event's allowed fields, dated to the hour the batch arrived, or to the start of the day for a transaction event; the user's IP is never read by the handler and never forwarded, so Google sees only this function's address.
 outsideSystems:
   - name: Google Analytics 4 (Measurement Protocol, only with the ga4 sink)
     profile: none
