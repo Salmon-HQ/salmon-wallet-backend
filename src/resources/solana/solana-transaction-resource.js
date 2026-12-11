@@ -239,7 +239,7 @@ const attachCounterparties = (type, legs, transaction, address, owners) => ({
 
 /** Assembles the bare-RPC fallback resource: id, timestamp, status, fee, type, inputs, outputs. */
 const buildResource = (transactionInfo, context) => {
-  const { address, signature, blockTime, meta, transaction } = transactionInfo;
+  const { address, signature, blockTime, meta, transaction, err } = transactionInfo;
   const accountKeys = accountKeysOf(transaction);
   const delta = computeRpcWalletDelta(meta, accountKeys, address);
   const nft = getNft(signature, context);
@@ -256,7 +256,9 @@ const buildResource = (transactionInfo, context) => {
   return {
     id: signature,
     timestamp: blockTime,
-    status: meta?.err ? 'failed' : 'completed',
+    // `err` is the signature list's own verdict: all there is when the node
+    // did not return the transaction's details.
+    status: (meta?.err ?? err) ? 'failed' : 'completed',
     fee: getFee(address, meta, accountKeys),
     type,
     inputs,

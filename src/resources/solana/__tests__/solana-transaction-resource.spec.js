@@ -296,6 +296,28 @@ describe('solana-transaction-resource rpc fallback parser', () => {
     expect(bystander.type).toBe('unknown');
   });
 
+  it('a transaction whose details the node did not return keeps the failure its signature reported', async () => {
+    // The fallback lists signatures, then reads each transaction; a read that
+    // comes back empty leaves only the signature's own fields.
+    const row = {
+      address,
+      signature: 'sig-failed',
+      blockTime: 1710000000,
+      _source: 'rpc-standard',
+    };
+
+    const failed = await resource(
+      { ...row, err: { InstructionError: [0, 'Custom'] } },
+      {},
+      'target',
+      context()
+    );
+    expect(failed).toMatchObject({ id: 'sig-failed', status: 'failed' });
+
+    const fine = await resource({ ...row, err: null }, {}, 'target', context());
+    expect(fine.status).toBe('completed');
+  });
+
   it('an NFT the enrichment preloaded is an NFT leg: amount 1, collection name, image', async () => {
     const nft = {
       symbol: 'APE',
