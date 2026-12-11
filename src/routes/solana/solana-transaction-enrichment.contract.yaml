@@ -63,6 +63,8 @@ onFailure:
       - src/services/solana/budgeted-connection.js
   - when: The Triton endpoint does not offer the single-call history method (JSON-RPC -32601).
     outcome: Triton itself is paged by signatures and batched transaction reads; logged once as TRITON_HISTORY_METHOD_MISSING.
+  - when: On a later page, Triton lists a transaction but does not return its details.
+    outcome: The transaction stays in the page as an item of unknown type with no amounts, carrying its time and whether it failed.
 errors:
   - status: 400
     code: bad_request
