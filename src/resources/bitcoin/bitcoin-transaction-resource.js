@@ -6,50 +6,43 @@ const { getNativeLogo } = require('../../services/shared/trustwallet-service');
 
 const equals = (str1, str2) => str1?.toLowerCase() === str2?.toLowerCase();
 
-/** Classifies the tx as `SEND`, `RECEIVE`, or `UNKNOWN` (address is both source and destination, or neither). */
-const getType = (blockchain, address, events) => {
-  let transfers = [];
-  if (blockchain === BITCOIN) {
-    transfers = events.filter(({ type }) => type === 'utxo_input' || type === 'utxo_output');
-  }
+const isCoin = ({ type }) => type === 'utxo_input' || type === 'utxo_output';
+const total = (events) => events.reduce((sum, { amount }) => sum + Number(amount || 0), 0);
 
-  const isSource = transfers.filter(({ source }) => equals(source, address)).length === 1;
-  const isDestination =
-    transfers.filter(({ destination }) => equals(destination, address)).length === 1;
-
-  if (isSource && isDestination) {
-    return UNKNOWN;
-  } else if (isSource) {
-    return SEND;
-  } else if (isDestination) {
-    return RECEIVE;
-  } else {
-    return UNKNOWN;
-  }
-};
-
-/** Returns the `{ amount, decimals, symbol }` fee object, but only when `address` paid it (is the UTXO output source). Returns `undefined` otherwise. */
-const getFee = (blockchain, address, events) => {
-  const event = events.find(({ type }) => type === 'fee');
-  if (!event) {
-    return undefined;
-  }
-
-  if (blockchain === BITCOIN) {
-    const isSource = events.some(
-      (event) => event.type === 'utxo_output' && equals(event.destination, address)
-    );
-    if (!isSource) {
-      return undefined;
-    }
-  }
-
-  const { denomination, amount, decimals } = event;
-
+/**
+ * What the transaction did to `address`, netted. A wallet with one address is
+ * on both sides of every ordinary send, because its change comes back to it,
+ * and it may spend several of its coins at once; counting sides, or showing
+ * each coin as a leg, reads a send as "unknown" or as a receive of the change.
+ *
+ * `sent` and `received` leave the fee out: a wallet that spent coins paid it,
+ * and it is reported apart.
+ * ponytail: a transaction funded by several parties gives the whole fee to
+ * `address`; split it by input share if shared transactions need exact rows.
+ */
+const movementOf = (address, events) => {
+  const coins = events.filter(isCoin);
+  const spent = coins.filter(
+    ({ type, source }) => type === 'utxo_input' && equals(source, address)
+  );
+  const kept = coins.filter(
+    ({ type, destination }) => type === 'utxo_output' && equals(destination, address)
+  );
+  const feeEvent = spent.length ? events.find(({ type }) => type === 'fee') : undefined;
+  const net = total(kept) - total(spent) + Number(feeEvent?.amount || 0);
   return {
-    amount,
-    decimals,
-    symbol: denomination,
+    feeEvent,
+    sent: Math.max(-net, 0),
+    received: Math.max(net, 0),
+    // Who the row names: where the coins went, or where they came from.
+    counterparty:
+      net < 0
+        ? coins.find(
+            ({ type, destination }) => type === 'utxo_output' && !equals(destination, address)
+          )?.destination
+        : coins.find(({ type, source }) => type === 'utxo_input' && !equals(source, address))
+            ?.source,
+    unit: coins[0],
   };
 };
 
@@ -81,21 +74,9 @@ const mapTransfer = (blockchain, event) => {
   };
 };
 
-/** Returns the transfer legs where `address` is the destination (funds received). */
-const getInputs = (blockchain, address, events) => {
-  return events
-    .filter(
-      ({ type, destination, amount }) => type !== 'fee' && equals(destination, address) && amount
-    )
-    .map((event) => mapTransfer(blockchain, event));
-};
-
-/** Returns the transfer legs where `address` is the source (funds sent). */
-const getOutputs = (blockchain, address, events) => {
-  return events
-    .filter(({ type, source, amount }) => type !== 'fee' && equals(source, address) && amount)
-    .map((event) => mapTransfer(blockchain, event));
-};
+/** One leg of `amount`, in the unit of the transaction's own coins. */
+const legOf = (blockchain, unit, amount, source, destination) =>
+  mapTransfer(blockchain, { ...unit, amount, source, destination });
 
 /**
  * Bitcoin transaction resource — public response shape for a single
@@ -108,24 +89,33 @@ const getOutputs = (blockchain, address, events) => {
  * @returns {string} resource.id
  * @returns {number} resource.timestamp
  * @returns {string} resource.status
- * @returns {string} resource.type - `SEND` | `RECEIVE` | `UNKNOWN`
- * @returns {Object|undefined} resource.fee - `{ amount, decimals, symbol }`
- * @returns {Array<Object>} resource.inputs - transfer legs received by `address`
- * @returns {Array<Object>} resource.outputs - transfer legs sent by `address`
+ * @returns {string} resource.type - `SEND` | `RECEIVE`, or `UNKNOWN` when nothing
+ *   moved in or out of `address` (it took no part, or moved its own coins)
+ * @returns {Object|undefined} resource.fee - `{ amount, decimals, symbol }`, only
+ *   when `address` spent coins, so paid it
+ * @returns {Array<Object>} resource.inputs - one leg: what `address` received, net
+ * @returns {Array<Object>} resource.outputs - one leg: what left `address`, net of
+ *   its change and of the fee
  */
 module.exports = async (transaction, _include, _key, _context) => {
   // `events = []` rather than undefined: one malformed transaction used to
   // throw inside the bucket helpers and take down the whole page of history.
   const { blockchain, address, id, date, status, events = [] } = transaction;
 
+  const { feeEvent, sent, received, counterparty, unit } = movementOf(address, events);
+
   const resource = {
     id,
     timestamp: date,
     status,
-    type: getType(blockchain, address, events),
-    fee: getFee(blockchain, address, events),
-    inputs: getInputs(blockchain, address, events),
-    outputs: getOutputs(blockchain, address, events),
+    type: sent ? SEND : received ? RECEIVE : UNKNOWN,
+    fee: feeEvent && {
+      amount: feeEvent.amount,
+      decimals: feeEvent.decimals,
+      symbol: feeEvent.denomination,
+    },
+    inputs: received ? [legOf(blockchain, unit, received, counterparty, address)] : [],
+    outputs: sent ? [legOf(blockchain, unit, sent, address, counterparty)] : [],
   };
 
   return resource;

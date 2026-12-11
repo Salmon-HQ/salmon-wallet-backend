@@ -2,162 +2,125 @@
 
 const decorateTransaction = require('../bitcoin-transaction-resource');
 
+const WALLET = 'bc1-wallet';
+const OTHER = 'bc1-other';
+const BTC = { denomination: 'BTC', decimals: 8 };
+
+// The shape `esplora-mappers#toTransaction` produces: amounts in satoshis.
+const input = (source, amount) => ({ type: 'utxo_input', ...BTC, source, amount });
+const output = (destination, amount) => ({ type: 'utxo_output', ...BTC, destination, amount });
+const fee = (amount) => ({ type: 'fee', ...BTC, amount });
+
+const decorate = (events) =>
+  decorateTransaction(
+    {
+      blockchain: 'bitcoin',
+      address: WALLET,
+      id: 'tx-1',
+      date: 1766000000,
+      status: 'completed',
+      events,
+    },
+    {},
+    undefined,
+    { locals: {} }
+  );
+
+const leg = (amount, source, destination) => ({
+  amount,
+  decimals: 8,
+  symbol: 'BTC',
+  name: 'Bitcoin',
+  logo: expect.any(String),
+  contract: undefined,
+  source,
+  destination,
+});
+
 describe('bitcoin-transaction-resource', () => {
-  const baseTransaction = (events) => ({
-    blockchain: 'bitcoin',
-    address: 'btc-source',
-    id: 'tx-1',
-    date: '2026-04-23T00:00:00.000Z',
-    status: 'completed',
-    events,
-  });
-
-  it('decorates bitcoin sends without ethereum-only token lookups', async () => {
-    const transaction = baseTransaction([
-      {
-        type: 'utxo_input',
-        source: 'btc-source',
-        destination: 'btc-network',
-        denomination: 'BTC',
-        amount: '1',
-        decimals: 8,
-      },
-      {
-        type: 'utxo_output',
-        source: 'btc-network',
-        destination: 'btc-destination',
-        denomination: 'BTC',
-        amount: '0.9',
-        decimals: 8,
-      },
-      {
-        type: 'fee',
-        source: 'btc-source',
-        denomination: 'BTC',
-        amount: '0.1',
-        decimals: 8,
-      },
+  it('a send with change is a send of what left the wallet, and the wallet paid the fee', async () => {
+    // The wallet always returns its change to its own address, so it is on
+    // both sides of every ordinary send.
+    const result = await decorate([
+      fee(1000),
+      input(WALLET, 100000),
+      output(OTHER, 60000),
+      output(WALLET, 39000),
     ]);
-
-    const result = await decorateTransaction(transaction, {}, undefined, { locals: {} });
 
     expect(result).toEqual({
       id: 'tx-1',
-      timestamp: '2026-04-23T00:00:00.000Z',
+      timestamp: 1766000000,
       status: 'completed',
       type: 'send',
-      fee: undefined,
+      fee: { amount: 1000, decimals: 8, symbol: 'BTC' },
       inputs: [],
-      outputs: [
-        {
-          amount: '1',
-          decimals: 8,
-          symbol: 'BTC',
-          name: 'Bitcoin',
-          logo: expect.any(String),
-          contract: undefined,
-          source: 'btc-source',
-          destination: 'btc-network',
-        },
-      ],
+      outputs: [leg(60000, WALLET, OTHER)],
     });
   });
 
-  it('decorates bitcoin receives', async () => {
-    const transaction = baseTransaction([
-      {
-        type: 'utxo_input',
-        source: 'btc-network',
-        destination: 'btc-miner',
-        denomination: 'BTC',
-        amount: '0.5',
-        decimals: 8,
-      },
-      {
-        type: 'utxo_output',
-        source: 'btc-network',
-        destination: 'btc-source',
-        denomination: 'BTC',
-        amount: '0.5',
-        decimals: 8,
-      },
+  it('a send that spends several of the wallet coins is still a send', async () => {
+    const result = await decorate([
+      fee(1000),
+      input(WALLET, 40000),
+      input(WALLET, 60000),
+      output(OTHER, 70000),
+      output(WALLET, 29000),
     ]);
 
-    const result = await decorateTransaction(transaction, {}, undefined, { locals: {} });
+    expect(result.type).toBe('send');
+    expect(result.outputs).toEqual([leg(70000, WALLET, OTHER)]);
+    expect(result.inputs).toEqual([]);
+    expect(result.fee).toEqual({ amount: 1000, decimals: 8, symbol: 'BTC' });
+  });
+
+  it('a send of the whole balance, with no change, still shows the fee the wallet paid', async () => {
+    const result = await decorate([fee(1000), input(WALLET, 50000), output(OTHER, 49000)]);
+
+    expect(result.type).toBe('send');
+    expect(result.outputs).toEqual([leg(49000, WALLET, OTHER)]);
+    expect(result.fee).toEqual({ amount: 1000, decimals: 8, symbol: 'BTC' });
+  });
+
+  it('a receive shows what arrived and none of the fee the sender paid', async () => {
+    const result = await decorate([
+      fee(500),
+      input(OTHER, 80000),
+      output(WALLET, 30000),
+      output(OTHER, 49500),
+    ]);
 
     expect(result.type).toBe('receive');
-    expect(result.inputs).toEqual([
-      {
-        amount: '0.5',
-        decimals: 8,
-        symbol: 'BTC',
-        name: 'Bitcoin',
-        logo: expect.any(String),
-        contract: undefined,
-        source: 'btc-network',
-        destination: 'btc-source',
-      },
-    ]);
+    expect(result.inputs).toEqual([leg(30000, OTHER, WALLET)]);
+    expect(result.outputs).toEqual([]);
+    expect(result.fee).toBeUndefined();
   });
 
-  it('includes bitcoin fees when the transaction has a change output', async () => {
-    const transaction = baseTransaction([
-      {
-        type: 'utxo_input',
-        source: 'btc-source',
-        destination: 'btc-network',
-        denomination: 'BTC',
-        amount: '1',
-        decimals: 8,
-      },
-      {
-        type: 'utxo_output',
-        source: 'btc-network',
-        destination: 'btc-source',
-        denomination: 'BTC',
-        amount: '0.4',
-        decimals: 8,
-      },
-      {
-        type: 'fee',
-        source: 'btc-source',
-        denomination: 'BTC',
-        amount: '0.1',
-        decimals: 8,
-      },
-    ]);
-
-    const result = await decorateTransaction(transaction, {}, undefined, { locals: {} });
+  it('a move between the wallet own coins has no leg, only the fee', async () => {
+    const result = await decorate([fee(1000), input(WALLET, 50000), output(WALLET, 49000)]);
 
     expect(result.type).toBe('unknown');
-    expect(result.fee).toEqual({
-      amount: '0.1',
-      decimals: 8,
-      symbol: 'BTC',
-    });
+    expect(result.inputs).toEqual([]);
+    expect(result.outputs).toEqual([]);
+    expect(result.fee).toEqual({ amount: 1000, decimals: 8, symbol: 'BTC' });
   });
 
-  it('returns unknown for transactions without wallet-side movement', async () => {
-    const transaction = baseTransaction([
-      {
-        type: 'utxo_input',
-        source: 'other-source',
-        destination: 'btc-network',
-        denomination: 'BTC',
-        amount: '1',
-        decimals: 8,
-      },
-      {
-        type: 'utxo_output',
-        source: 'btc-network',
-        destination: 'other-destination',
-        denomination: 'BTC',
-        amount: '0.9',
-        decimals: 8,
-      },
-    ]);
+  it('a transaction the wallet takes no part in is unknown, with no leg and no fee', async () => {
+    const result = await decorate([fee(500), input(OTHER, 80000), output('bc1-third', 79500)]);
 
-    const result = await decorateTransaction(transaction, {}, undefined, { locals: {} });
+    expect(result.type).toBe('unknown');
+    expect(result.inputs).toEqual([]);
+    expect(result.outputs).toEqual([]);
+    expect(result.fee).toBeUndefined();
+  });
+
+  it('a transaction with no events does not throw', async () => {
+    const result = await decorateTransaction(
+      { blockchain: 'bitcoin', address: WALLET, id: 'tx-2', date: 1, status: 'completed' },
+      {},
+      undefined,
+      { locals: {} }
+    );
 
     expect(result.type).toBe('unknown');
     expect(result.inputs).toEqual([]);
