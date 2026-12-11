@@ -268,19 +268,20 @@ const provider = {
 
     const signatures = signatureInfos.map((info) => info.signature);
     const enriched = await enrichSignatures(signatures, environment);
-    const data = enriched
-      .map((tx, i) => {
-        if (!tx) return null;
-        return {
-          ...tx,
-          // Carry through fields RPC reports separately so consumers can use
-          // them without re-querying.
-          slot: signatureInfos[i].slot,
-          blockTime: signatureInfos[i].blockTime,
-          confirmationStatus: signatureInfos[i].confirmationStatus,
-        };
-      })
-      .filter(Boolean);
+    const data = enriched.map((tx, i) => {
+      const info = signatureInfos[i];
+      return {
+        // A transaction the node listed but did not return is kept as a row
+        // with what the list says of it (time, result). Dropped, it would
+        // never show: the next page starts after this batch's last signature.
+        ...(tx ?? parseTransaction({ ...info, meta: { err: info.err } }, info)),
+        // Carry through fields RPC reports separately so consumers can use
+        // them without re-querying.
+        slot: info.slot,
+        blockTime: info.blockTime,
+        confirmationStatus: info.confirmationStatus,
+      };
+    });
 
     return {
       data,

@@ -79,6 +79,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open. → The request is answered 503 at once; nothing falls back, because the fallback would read the same Triton endpoint under the same limits. On the public cluster the same three refusals also answer 503, since the unclassified read is already the last tier there. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - Any other failure of the enriched read, or a network Triton does not host. → The page is read again without classification (signatures, then each transaction) on the same endpoint, and every item is tagged _source rpc-standard. There is no second provider.
 - The Triton endpoint does not offer the single-call history method (JSON-RPC -32601). → Triton itself is paged by signatures and batched transaction reads; logged once as TRITON_HISTORY_METHOD_MISSING.
+- On a later page, Triton lists a transaction but does not return its details. → The transaction stays in the page as an item of unknown type with no amounts, carrying its time and whether it failed.
 
 ## Errors
 
