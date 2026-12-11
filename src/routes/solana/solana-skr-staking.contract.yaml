@@ -45,7 +45,7 @@ onFailure:
     errors:
       - server_error
   - when: The owner's transactions cannot be read, or the node lists one it cannot serve yet.
-    outcome: The positions are served with an empty history, never an inexact one, and SKR_HISTORY is logged.
+    outcome: The positions are served with an empty history, never an inexact one, with historyAvailable false so the wallet can say the history could not be read, and SKR_HISTORY is logged.
   - when: The SKR price or SKR logo cannot be read.
     outcome: The answer is served with usdPrice or logo null; the price miss is logged as STAKING_PRICE and the logo miss as CATALOG_LOGO.
   - when: The request's time budget is spent, the shared rate limit is exhausted, or the circuit is open.

@@ -1930,6 +1930,12 @@ components:
         historySince:
           type: integer
           nullable: true
+        historyAvailable:
+          type: boolean
+          description: |
+            `false` when the owner's transactions could not be read: every
+            position's `history` is then empty because it is unknown, not
+            because nothing was earned.
         positions:
           type: array
           items:

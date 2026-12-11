@@ -455,6 +455,9 @@ const getSkrStake = async (owner, locals, now = Date.now()) => {
     payouts: accounts.value[1] ? payoutSchedule(accountData(accounts.value[1])) : null,
     // Rewards are listed from the first day the share price was recorded.
     historySince,
+    // False when the owner's transactions could not be read: the empty
+    // history then means "unknown", not "nothing earned".
+    historyAvailable: owned !== null,
     positions: await Promise.all(
       positions.map(async (position) => {
         const since = await stakedSince(position.address, locals);
