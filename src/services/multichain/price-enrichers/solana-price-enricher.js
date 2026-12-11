@@ -57,7 +57,12 @@ const enrich = async (items, locals) => {
   const mints = [...new Set(items.map(extractMint).filter(Boolean))];
   if (mints.length === 0) return items;
 
-  const quotes = await coingecko.getTokenPrices(mints, locals);
+  // A failed quote must not cost the user the balance itself: the items go
+  // out unpriced, which clients already read as "no quote available".
+  const quotes = await coingecko.getTokenPrices(mints, locals).catch((error) => {
+    console.warn(`[BALANCE_PRICE] balance served without prices: ${error.message}`);
+    return null;
+  });
   if (!quotes || quotes.size === 0) return items;
 
   return items.map((item) => {

@@ -68,7 +68,7 @@ onFailure:
   - when: The token descriptions or the token list cannot be read.
     outcome: The balance is served without names, logos or the spam filter, so every token the address holds is shown rather than hidden.
   - when: CoinGecko fails to quote a Solana mint whose price is not cached (after its retries), on any network.
-    outcome: The whole balance request fails, 500 server_error, or 503 when CoinGecko's circuit is open or its rate limit is spent; the price step has no fallback that serves the balance without prices.
+    outcome: The balance is served without USD prices, as for a token CoinGecko does not list, and the miss is logged; the answer does not say that prices are missing.
   - when: A Token-2022 mint's display settings cannot be read.
     outcome: That balance is served unscaled and the miss is logged.
   - when: mempool.space is unreachable, times out, or answers 5xx or 429.
