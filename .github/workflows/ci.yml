@@ -80,6 +80,14 @@ jobs:
           node --test scripts/check-contracts.test.mjs
           npm run check:contracts
 
+      # Every route the apps' contracts call is served by a contract here
+      # under the same name, read from the frontend's staging branch (public,
+      # no token): a route cannot go while the apps still call it.
+      - name: Every route the apps call is served
+        run: |
+          node --test scripts/check-frontend-routes.test.mjs
+          npm run check:frontend-routes
+
       # Zero-width, bidirectional and tag characters in tracked files. The
       # diff view does not draw them, so a reviewer cannot see an instruction
       # written with them, while an agent that loads AGENTS.md reads it. The
