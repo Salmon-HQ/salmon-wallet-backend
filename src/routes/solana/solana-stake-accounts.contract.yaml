@@ -2,7 +2,7 @@ version: 1
 owner: Luca
 id: solana-stake-accounts
 kind: http
-summary: Lists the SOL stake accounts an address controls, with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs.
+summary: Lists the SOL stake accounts an address can withdraw from (an account it only manages as staker, whose SOL someone else withdraws, is left out), with the validator each one is delegated to, whether the stake is active, and the rewards it earned in the last five epochs.
 trigger: 'GET /v1/solana-{env}/account/{address}/stakes'
 networks:
   - solana-mainnet

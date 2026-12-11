@@ -27,7 +27,6 @@ const {
 const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112';
 const STAKE_PROGRAM = 'Stake11111111111111111111111111111111111111';
 const CONFIG_PROGRAM = 'Config1111111111111111111111111111111111111';
-const STAKER_OFFSET = 12;
 const WITHDRAWER_OFFSET = 44;
 const STAKE_ACCOUNT_SIZE = 200;
 // A validator-info record lists two keys: the info marker, then the
@@ -100,14 +99,17 @@ const stakeState = (delegation, epoch) => {
   return activationEpoch >= epoch ? 'activating' : 'active';
 };
 
-const listByAuthority = (address, offset, locals) =>
+const listByWithdrawer = (address, locals) =>
   rpc(
     'getProgramAccounts',
     [
       STAKE_PROGRAM,
       {
         encoding: 'jsonParsed',
-        filters: [{ dataSize: STAKE_ACCOUNT_SIZE }, { memcmp: { offset, bytes: address } }],
+        filters: [
+          { dataSize: STAKE_ACCOUNT_SIZE },
+          { memcmp: { offset: WITHDRAWER_OFFSET, bytes: address } },
+        ],
       },
     ],
     locals
@@ -220,14 +222,14 @@ const rewardsFor = async (accounts, epoch, locals) => {
  * @returns {Promise<{epoch: number, accounts: Array<Object>}>}
  */
 const listStakeAccounts = async (address, locals) => {
-  const [asStaker, asWithdrawer, epochInfo] = await Promise.all([
-    listByAuthority(address, STAKER_OFFSET, locals),
-    listByAuthority(address, WITHDRAWER_OFFSET, locals),
+  // Only the withdrawer owns the SOL: an account the wallet merely manages as
+  // staker belongs to someone else and would be counted in two wallets.
+  const [asWithdrawer, epochInfo] = await Promise.all([
+    listByWithdrawer(address, locals),
     rpc('getEpochInfo', [], locals),
   ]);
   const { epoch } = epochInfo;
-  const unique = new Map([...(asStaker ?? []), ...(asWithdrawer ?? [])].map((a) => [a.pubkey, a]));
-  const accounts = [...unique.values()].map(toAccount);
+  const accounts = (asWithdrawer ?? []).map(toAccount);
   if (accounts.length === 0) return { epoch, accounts, usdPrice: null };
 
   const voters = [...new Set(accounts.map((a) => a.voter).filter(Boolean))];

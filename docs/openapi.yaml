@@ -499,10 +499,10 @@ paths:
     get:
       tags: [solana]
       operationId: listSolanaStakeAccounts
-      summary: SOL stake accounts an address controls
+      summary: SOL stake accounts an address can withdraw from
       description: |
-        Every stake account whose staker or withdrawer is the address,
-        deduplicated, with the validator each one is delegated to, its state
+        Every stake account whose withdrawer is the address (an account it
+        only manages as staker is left out), with the validator each one is delegated to, its state
         in the current epoch and the rewards it earned in the last 5 completed
         epochs it earned in (newest first). Read-only. Served with
         `Cache-Control: max-age=60`.
