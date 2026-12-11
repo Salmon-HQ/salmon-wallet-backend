@@ -23,7 +23,6 @@ flowchart TD
   s3{{"Phantom blocklist (GitHub)"}}
   e0[/"400 bad_request"/]
   e1[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
-  e3[/"500 server_error"/]
   r0(["shaped by src/resources/solana/solana-nft-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4 --> n5
   n5 -.-> c0
@@ -33,7 +32,6 @@ flowchart TD
   n2 --> s3
   n2 -.->|"The publicKey query parameter is missing or is not a Solana address."| e0
   n2 -.->|"The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open."| e1
-  n2 -.->|"Phantom's blocklist cannot be fetched and no copy is cached."| e3
   n2 --> r0
 ```
 
@@ -78,7 +76,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The publicKey query parameter is missing or is not a Solana address. → The request is answered 400 before any outside call. Codes: `bad_request`.
 - The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - An NFT's document cannot be fetched within 3 seconds, is larger than 512 KB, or sits on a private network address, or the whole listing's 8-second budget for these fetches is spent. → That NFT is served without the document's fields and marked unresolved, and the spam score skips the checks that need those fields, so a dead link never hides an NFT the user owns.
-- Phantom's blocklist cannot be fetched and no copy is cached. → The error is not caught on the way to the response, so the listing answers 500. Codes: `server_error`.
+- Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached. → The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
 
 ## Errors
 

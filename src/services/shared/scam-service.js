@@ -61,7 +61,8 @@ const listUrls = async (blockchain, locals) => {
     return cachedUrls;
   }
 
-  const { data } = await http.get(blacklistUrl, { timeout: 30000 });
+  // Well under the request's own budget: a hung host must not hold the listing.
+  const { data } = await http.get(blacklistUrl, { timeout: 5000 });
   const urls = load(data).map(({ url }) => normalizeHost(url));
 
   await repository.saveUrls(blockchain, urls, locals);

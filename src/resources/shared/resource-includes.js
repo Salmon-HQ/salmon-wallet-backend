@@ -53,7 +53,14 @@ const includeBlacklisted = async (blockchain, resource, include, key, context) =
   }
 
   const eagerLoad = async () => {
-    return scamService.listUrls(blockchain, context.locals);
+    // The list is a spam hint on top of the listing: without it nothing is
+    // flagged, which is better than no listing at all.
+    try {
+      return await scamService.listUrls(blockchain, context.locals);
+    } catch (err) {
+      console.error('Could not get the scam list', err.message);
+      return [];
+    }
   };
 
   const mediaHostname = hostnameOf(resource.media);
