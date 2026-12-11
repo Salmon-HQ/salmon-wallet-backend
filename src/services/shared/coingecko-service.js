@@ -259,7 +259,7 @@ const getCachedOrFetch = async ({
         await save(NOT_FOUND);
         throw error;
       }
-      return withLongTermFallback(loadLongTerm, error, fallbackMessage);
+      return served(await withLongTermFallback(loadLongTerm, error, fallbackMessage));
     }
   };
   if (!lockKey) return refresh();
