@@ -89,4 +89,19 @@ describe('coingecko cached reads: one flight per entry', () => {
     });
     expect(http.get).toHaveBeenCalledTimes(1);
   });
+
+  it('answers not found, never the marker itself, when the stored copy says so and CoinGecko then fails', async () => {
+    // The 404 marker is stored like any answer. When a later refresh fails for
+    // another reason, the stored copy is what is left to serve, and a marker
+    // must come out as a 404, not as a 200 whose body is the marker.
+    tryLock.mockResolvedValue(true);
+    http.get.mockRejectedValue(Object.assign(new Error('503'), { response: { status: 503 } }));
+    repository.getLongTermCoinInfo.mockResolvedValue({ notFound: true });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(service.getCoinInfo({ coinId: 'nope' }, locals)).rejects.toMatchObject({
+      response: { status: 404 },
+    });
+    warn.mockRestore();
+  });
 });
