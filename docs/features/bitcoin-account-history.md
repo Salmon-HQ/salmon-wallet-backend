@@ -83,11 +83,11 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | 503 | `upstream_unavailable` |
 | 500 | `server_error` |
 
-## Reached code that calls out without a provider profile (not judged by the check)
+## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it; the feature may never call it. Only a file marked as declared is one the contract says the feature reaches.
+A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
-- `src/services/shared/trustwallet-service.js`
+- `src/services/shared/trustwallet-service.js`, not called: The transaction resource uses only its getNativeLogo, which builds the address of the BTC logo without a network call.
 
 ## What the check cannot judge
 
@@ -96,4 +96,6 @@ A file is listed here because a file on the feature's path imports it; the featu
 - The HTTP status of each error pair, and that the list of errors is complete.
 - What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).
 - Page sizes, paging and every limit other than the rate-limit tier.
-- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses and a middleware only when the route statement calls it, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That a file under `notCalled` is never called by the feature: the check proves the file is reached and opens a client outside `providerCall`, a person confirms the `why`. A system called from a file the walk never reaches, or through a client the check does not recognise, is not seen at all.
+- For a transaction: the fee payer and the signing note, and, under `programs`, that the list is complete (the check proves each name is used by the reached code, not that no other program can be called).

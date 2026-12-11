@@ -1,0 +1,62 @@
+version: 1
+owner: Luca
+id: dapp-metadata
+kind: http
+summary: Reads the name and icon a website publishes about itself, from the page at the address the wallet sends, so the wallet can show who is asking to connect; the backend fetches that page itself, only from public internet addresses.
+trigger: 'GET /v1/dapp/metadata'
+networks: none
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/shared/dapp-router.js
+  - src/controllers/shared/dapp-controller.js
+  - src/services/shared/dapp-service.js
+  - src/services/shared/dapp-url-guard.js
+responds: controller
+providerChoice: The backend's server, not the wallet, sends one plain GET request to the address in the url query parameter, from the backend's own internet address; nothing about the wallet (no wallet address, no user detail) is added to it. Before connecting, the address must be http or https, its host is looked up in DNS and every address it resolves to must be public (refused in IPv4 are the private, loopback, link-local, carrier-grade NAT, benchmark, 192.0.x.x, multicast and reserved ranges, in IPv6 the unspecified and loopback addresses, unique-local and link-local ranges, and any IPv4 address written inside IPv6 by the IPv4 rules), and the connection goes to the very address that was checked, so a DNS answer that changes between the check and the fetch cannot send it elsewhere. A redirect is not followed by itself; its target passes the same check, at most 2 times. Only the page's first 256 KB are read for its og:site_name, og:title and og:image tags.
+outsideSystems:
+  - name: The website the wallet is connecting to (the url the request names)
+    profile: dapp
+    settings: []
+cache: none
+onFailure:
+  - when: The url query parameter is missing.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - missing_parameter
+  - when: The url is not a valid address, is not http or https, its host cannot be resolved, or it or any address it resolves to is not public; the same for a redirect's target.
+    outcome: The request is answered 400 and nothing is fetched from that address.
+    errors:
+      - invalid_url
+  - when: The site does not answer within 5 seconds, answers 400 or above, sends more than 1 MB, redirects without a target or more than 2 times.
+    outcome: The request is answered 502.
+    errors:
+      - dapp_unreachable
+  - when: The shared limit of 10 site fetches per second (20 in a burst) is spent, or the request's time budget is spent.
+    outcome: The request is answered 503; a failed fetch is never retried.
+    errors:
+      - upstream_rate_limited
+      - request_budget_exhausted
+errors:
+  - status: 400
+    code: missing_parameter
+  - status: 400
+    code: invalid_url
+  - status: 429
+    code: too_many_requests
+  - status: 502
+    code: dapp_unreachable
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: request_budget_exhausted
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  answer: The name is cut to 64 characters and the icon is kept only when it is an https address, because both are text the site chose, shown next to a signing prompt.
+  ports: The address may name any port on a public host; only the scheme and the address are checked.
+  browserCache: The answer carries Cache-Control max-age=60; the backend keeps no copy.
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds on every path (custom.wafRateLimitPerIp in serverless.yml).
+transaction: none
+uses: []

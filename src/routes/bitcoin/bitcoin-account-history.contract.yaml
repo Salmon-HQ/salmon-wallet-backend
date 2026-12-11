@@ -23,6 +23,9 @@ outsideSystems:
   - name: blockstream.info (Esplora)
     profile: blockstream
     settings: []
+notCalled:
+  - file: src/services/shared/trustwallet-service.js
+    why: The transaction resource uses only its getNativeLogo, which builds the address of the BTC logo without a network call.
 cache:
   what: The first page of an address's history, per network, address and page size.
   where: Memory of each running instance (not shared between instances).

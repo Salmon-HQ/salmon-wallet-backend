@@ -1,0 +1,118 @@
+version: 1
+owner: Luca
+id: solana-nft-transfer
+kind: http
+summary: Builds, for the NFT the wallet names, a transaction that sends it to another address, which the wallet's owner signs and sends; the backend checks first that the token is an NFT it can move and, when the asset index says who holds it, that the requester is the holder, and it never signs.
+trigger: 'POST /v1/solana-{env}/nft/{mintAddress}/transfer'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-nft-router.js
+  - src/controllers/solana/solana-nft-controller.js
+  - src/services/solana/solana-nft-service.js
+  - src/services/solana/nft-transfer-service.js
+responds: controller
+providerChoice: The request names the NFT (its mint address in the path), the owner and the destination (query parameters). The mint address goes to Triton's asset index, which says what kind of token it is and who holds it; neither address is sent there. The builder then talks to the network's Solana node directly, Triton where Triton hosts the network (mainnet; devnet when TRITON_RPC_URL_DEVNET is set), the public Solana cluster elsewhere, to read the NFT's accounts with the owner's address and a recent block reference; a compressed NFT's proof is read from Triton the same direct way. The destination address is written into the transaction and sent nowhere else. On testnet, which has no asset index, the lookup finds nothing and the request is answered 404.
+outsideSystems:
+  - name: Triton One (asset index)
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)
+    profile: solana-public
+    settings: []
+  - name: Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client
+    profile: none
+    file: src/services/solana/nft-transfer-service.js
+    settings: []
+notCalled:
+  - file: src/services/solana/burn-service.js
+    why: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
+  - file: src/services/solana/address-lookup-table-service.js
+    why: Required by burn-service.js for the compressed NFT burn; the transfer never builds a lookup table.
+  - file: src/services/solana/solana-address-service.js
+    why: Required by solana-nft-service.js for the printed edition burn; the transfer never calls it.
+  - file: src/repositories/solana/nft-metadata-repository.js
+    why: Reached through the listing's metadata step in solana-nft-service.js; the transfer reads the asset straight from the index and never fetches an NFT's off-chain document.
+cache: none
+onFailure:
+  - when: The owner or destination query parameter is missing, or the owner, the destination or the mint is not a Solana address.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - bad_request
+  - when: The asset index has no such asset, answers with an error instead of a result, or the network has no asset index (testnet).
+    outcome: The request is answered 404, the same answer as an NFT that does not exist.
+    errors:
+      - nft_not_found
+    path:
+      - src/services/solana/solana-nft-service.js
+      - src/repositories/solana/solana-nft-repository.js
+      - src/services/solana/providers/index.js
+      - src/services/solana/providers/triton-provider.js
+  - when: The token has decimals above zero or the index calls it fungible, it is a Metaplex Core asset, or its on-chain metadata names no token standard.
+    outcome: The request is answered 422 before any transaction is returned, so a token balance is never moved by this route.
+    errors:
+      - transfer_not_supported
+  - when: The asset index names a holder other than the owner in the request, the owner has no token account for the NFT, or a compressed NFT's leaf belongs to someone else.
+    outcome: The request is answered 422 so the wallet can drop the NFT from its list. When the index names no holder, this first check is skipped; the builder still reads the NFT through the owner's own token account (a compressed NFT through its leaf owner), and the owner is the only authority in the transaction.
+    errors:
+      - nft_not_owned
+  - when: The transfer does not fit in one transaction.
+    outcome: The request is answered 422.
+    errors:
+      - transfer_transaction_too_large
+  - when: The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: The builder returns nothing.
+    outcome: The request is answered 500 transfer_transaction.
+    errors:
+      - transfer_transaction
+  - when: The Solana node fails or refuses a read the builder makes directly.
+    outcome: The error is not caught on the way to the response, so the request is answered 500.
+    errors:
+      - server_error
+errors:
+  - status: 400
+    code: bad_request
+  - status: 404
+    code: nft_not_found
+  - status: 422
+    code: transfer_not_supported
+  - status: 422
+    code: nft_not_owned
+  - status: 422
+    code: transfer_transaction_too_large
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: transfer_transaction
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: tx
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction:
+  programs:
+    - transferV1
+    - transferCompressed
+    - transferV2
+  feePayer: The owner named in the request pays the fee; the builder sets the owner as fee payer.
+  signing: The backend never signs. The owner is a no-op signer (createNoopSigner) that carries only the public key, and the answer is the unsigned transaction in base64 for the wallet to sign.
+simulation: The backend does not simulate the transfer before answering; the transaction is checked against the chain only when the wallet sends it.
+uses: []

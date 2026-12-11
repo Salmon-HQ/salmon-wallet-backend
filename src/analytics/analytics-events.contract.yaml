@@ -1,0 +1,66 @@
+version: 1
+owner: Luca
+id: analytics-events
+kind: http
+summary: Takes the wallet's anonymous usage events in batches, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4, with the time of transaction events cut to the day; it runs as its own function, apart from the wallet API.
+trigger: 'POST /v1/events'
+networks: none
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/analytics/handler.js
+  - src/analytics/sink.js
+responds: function
+providerChoice: Where the events go is decided by ANALYTICS_SINK in the stage's configuration, which the check cannot see. The file sink, the default, appends each record as one JSON line to the file named by ANALYTICS_FILE_PATH. The ga4 sink posts them to Google Analytics 4's Measurement Protocol, up to 25 per request, with the wallet's random install id as the client id, the session id, the platform, the app version and the event's allowed fields, dated to the hour the batch arrived; the user's IP is never read by the handler and never forwarded, so Google sees only this function's address.
+outsideSystems:
+  - name: Google Analytics 4 (Measurement Protocol, only with the ga4 sink)
+    profile: none
+    file: src/analytics/sink.js
+    settings:
+      - ANALYTICS_SINK
+      - ANALYTICS_FILE_PATH
+      - GA4_MEASUREMENT_ID
+      - GA4_API_SECRET
+cache: none
+onFailure:
+  - when: The method is not POST (OPTIONS is answered 204).
+    outcome: The request is answered 405.
+    errors:
+      - method_not_allowed
+  - when: The request carries an Origin that is not a browser extension's (a web page's, or null).
+    outcome: The request is answered 403 and only the origin's scheme is logged, so a web page cannot make its visitors' browsers post events; a script outside a browser can still post.
+    errors:
+      - origin_not_allowed
+  - when: The body is not JSON, has no events list, or its context has no usable install id (letters, digits and hyphens, 1 to 64).
+    outcome: The request is answered 400.
+    errors:
+      - invalid_json
+      - events_array_required
+      - install_id_required
+  - when: An event is not in the list of known events, or a field is not one of chain, from_chain, to_chain, success and powerup, holds a value outside its allowed list, is longer than 32 characters, or looks like a wallet address or token mint.
+    outcome: That event is dropped and counted as rejected; when none is left the request is answered 400.
+    errors:
+      - no_valid_events
+  - when: The sink fails (Google answers other than 2xx, does not answer within 5 seconds, or the file cannot be written).
+    outcome: The request is answered 202 with nothing accepted, so the wallet does not resend, and the failure is logged.
+errors:
+  - status: 400
+    code: invalid_json
+  - status: 400
+    code: events_array_required
+  - status: 400
+    code: install_id_required
+  - status: 400
+    code: no_valid_events
+  - status: 403
+    code: origin_not_allowed
+  - status: 405
+    code: method_not_allowed
+limits:
+  rateLimit: none
+  batch: At most 100 events are read from one request; the rest are counted as rejected.
+  fields: The platform is kept only when it is extension, mobile, ios, android or seeker (else unknown), and the app version only when it is plain semver of at most 32 characters (else empty).
+  time: Transaction events (sends, swaps, memos, NFT sends, payments, signed dApp transactions) keep only the day they happened and arrived, because an exact time could be matched to the chain.
+  function: The events function runs with at most 20 copies at once and 15 seconds per request (serverless.yml); API Gateway gives POST /v1/events its own bucket of the stage throttle, and in production the AWS firewall caps each IP on this path as on the provider paths (custom.wafProviderPathsLimitPerIp).
+transaction: none
+uses: []

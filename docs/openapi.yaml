@@ -495,6 +495,47 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /v1/solana-{env}/account/{address}/stakes:
+    get:
+      tags: [solana]
+      operationId: listSolanaStakeAccounts
+      summary: SOL stake accounts an address controls
+      description: |
+        Every stake account whose staker or withdrawer is the address,
+        deduplicated, with the validator each one is delegated to, its state
+        in the current epoch and the rewards it earned in the last 5 completed
+        epochs it earned in (newest first). Read-only. Served with
+        `Cache-Control: max-age=60`.
+      parameters:
+        - $ref: '#/components/parameters/SolanaEnv'
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Wallet public key (base58)
+      responses:
+        '200':
+          description: The stake accounts and the current epoch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StakeAccounts'
+        '400':
+          description: '`bad_request`: the address is not a Solana address, or the network id is unknown'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`request_budget_exhausted`, `upstream_rate_limited` or `upstream_unavailable`: the Solana node could not be read in time'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /v1/solana-{env}/ft/verified:
     get:
       tags: [solana]
@@ -970,6 +1011,53 @@ paths:
                 $ref: '#/components/schemas/Error'
 
   # ──────────────────────── bitcoin ───────────────────────
+  /v1/solana-{env}/skr/stake:
+    get:
+      tags: [solana]
+      operationId: getSkrStake
+      summary: The owner's SKR staking position
+      description: |
+        The owner's positions in Solana Mobile's SKR staking program, the
+        program's share price, payout schedule and the reward history of each
+        position, as `docs/SKR-STAKING.md` describes. Read-only; served on
+        `solana-mainnet` only. Amounts are base-unit strings and times are
+        milliseconds since the epoch. Served with `Cache-Control: max-age=60`.
+      parameters:
+        - $ref: '#/components/parameters/SolanaEnv'
+        - name: owner
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Wallet public key (base58)
+      responses:
+        '200':
+          description: The owner's SKR positions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkrStake'
+        '400':
+          description: '`bad_request`: the owner is not a Solana address, or the network id is unknown'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`not_found`: any network other than `solana-mainnet`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`request_budget_exhausted`, `upstream_rate_limited` or `upstream_unavailable`: the Solana node could not be read in time'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /v1/bitcoin-{env}/account/{address}/transactions:
     get:
       tags: [bitcoin]
@@ -1715,6 +1803,172 @@ components:
               type: string
               description: Human-readable explanation of the multi-step flow
           required: [transactions]
+
+    StakeAccounts:
+      type: object
+      required: [epoch, usdPrice, logo, data]
+      properties:
+        epoch:
+          type: integer
+          description: The current epoch
+        usdPrice:
+          type: number
+          nullable: true
+          description: USD price of SOL, null when it cannot be read
+        logo:
+          type: string
+          nullable: true
+          description: SOL's logo from the token catalog, null when there is none (always null when the address controls no stake account)
+        data:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                address,
+                lamports,
+                delegatedLamports,
+                voter,
+                validator,
+                activationEpoch,
+                deactivationEpoch,
+                state,
+                rewards,
+              ]
+            properties:
+              address:
+                type: string
+                description: The stake account
+              lamports:
+                type: string
+                description: The account's balance in lamports
+              delegatedLamports:
+                nullable: true
+                description: The delegated amount in lamports as the node's parsed stake account gives it; null when the account is not delegated
+              voter:
+                type: string
+                nullable: true
+                description: The vote account the stake is delegated to
+              validator:
+                type: object
+                nullable: true
+                description: What the validator published about itself, null when it published no name
+                properties:
+                  name:
+                    type: string
+                    description: At most 64 characters
+                  iconUrl:
+                    type: string
+                    nullable: true
+                    description: Kept only when it is an https address
+              activationEpoch:
+                type: integer
+                nullable: true
+              deactivationEpoch:
+                type: integer
+                nullable: true
+                description: Null when the stake is not deactivating
+              state:
+                type: string
+                enum: [activating, active, deactivating, inactive]
+              rewards:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    epoch:
+                      type: integer
+                    lamports:
+                      type: string
+                    postBalance:
+                      type: string
+
+    SkrStake:
+      type: object
+      properties:
+        mint:
+          type: string
+        decimals:
+          type: integer
+          enum: [6]
+        sharePrice:
+          type: string
+        cooldownSeconds:
+          type: integer
+        apy:
+          type: number
+          nullable: true
+          description: Null until the recorded share prices span 7 days
+        usdPrice:
+          type: number
+          nullable: true
+        liquid:
+          type: string
+          description: The owner's SKR outside staking, base units
+        totalStaked:
+          type: string
+          description: Everything staked in the program, base units
+        logo:
+          type: string
+          nullable: true
+        payouts:
+          type: object
+          nullable: true
+          properties:
+            intervalSeconds:
+              type: integer
+            lastAt:
+              type: integer
+            nextAt:
+              type: integer
+        historySince:
+          type: integer
+          nullable: true
+        positions:
+          type: array
+          items:
+            type: object
+            properties:
+              address:
+                type: string
+              staked:
+                type: string
+              earned:
+                type: string
+              guardian:
+                type: object
+                properties:
+                  pool:
+                    type: string
+                  name:
+                    type: string
+                    nullable: true
+                  commissionBps:
+                    type: integer
+                    nullable: true
+                  active:
+                    type: boolean
+                    nullable: true
+              unstaking:
+                type: object
+                nullable: true
+                properties:
+                  amount:
+                    type: string
+                  withdrawableAt:
+                    type: integer
+              stakedSince:
+                type: integer
+                nullable: true
+              history:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at:
+                      type: integer
+                    earned:
+                      type: string
 
     BitcoinTransaction:
       type: object

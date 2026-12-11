@@ -1,0 +1,385 @@
+{
+  "format": 1,
+  "repository": "salmon-wallet-backend",
+  "features": [
+    {
+      "id": "analytics-events",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/analytics/analytics-events.contract.yaml",
+      "page": "docs/features/analytics-events.md",
+      "networks": [],
+      "triggers": [
+        "POST /v1/events"
+      ],
+      "parties": [
+        "Google Analytics 4 (Measurement Protocol, only with the ga4 sink)"
+      ]
+    },
+    {
+      "id": "bitcoin-account-history",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/bitcoin/bitcoin-account-history.contract.yaml",
+      "page": "docs/features/bitcoin-account-history.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet"
+      ],
+      "triggers": [
+        "GET /v1/bitcoin-{env}/account/{address}/transactions"
+      ],
+      "parties": [
+        "blockstream.info (Esplora)",
+        "mempool.space (Esplora)"
+      ]
+    },
+    {
+      "id": "bitcoin-unspent-outputs",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/bitcoin/bitcoin-unspent-outputs.contract.yaml",
+      "page": "docs/features/bitcoin-unspent-outputs.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet"
+      ],
+      "triggers": [
+        "GET /v1/bitcoin-{env}/account/{address}/utxo"
+      ],
+      "parties": [
+        "blockstream.info (Esplora)",
+        "mempool.space (Esplora)"
+      ]
+    },
+    {
+      "id": "capability-availability",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/capability-availability.contract.yaml",
+      "page": "docs/features/capability-availability.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/powerups/availability"
+      ],
+      "parties": []
+    },
+    {
+      "id": "coingecko-market-data",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/coingecko-market-data.contract.yaml",
+      "page": "docs/features/coingecko-market-data.md",
+      "networks": [],
+      "triggers": [
+        "GET /v1/chart/{coinId}",
+        "GET /v1/chart/{platform}/contract/{address}",
+        "GET /v1/coin/{coinId}",
+        "GET /v1/coin/{platform}/contract/{address}",
+        "GET /v1/exchange-rates"
+      ],
+      "parties": [
+        "CoinGecko"
+      ]
+    },
+    {
+      "id": "dapp-metadata",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/dapp-metadata.contract.yaml",
+      "page": "docs/features/dapp-metadata.md",
+      "networks": [],
+      "triggers": [
+        "GET /v1/dapp/metadata"
+      ],
+      "parties": [
+        "The website the wallet is connecting to (the url the request names)"
+      ]
+    },
+    {
+      "id": "multichain-account-balance",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/multichain/multichain-account-balance.contract.yaml",
+      "page": "docs/features/multichain-account-balance.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet",
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/bitcoin-{env}/account/{address}/balance",
+        "GET /v1/solana-{env}/account/{address}/balance"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One",
+        "TrustWallet asset CDN (token logos, only when the caller asks for include=logo)",
+        "blockstream.info (Esplora)",
+        "mempool.space (Esplora)"
+      ]
+    },
+    {
+      "id": "network-catalog",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/network-catalog.contract.yaml",
+      "page": "docs/features/network-catalog.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet",
+        "ethereum-mainnet",
+        "ethereum-sepolia",
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/networks"
+      ],
+      "parties": [
+        "CoinGecko (only its attribution text is read; the check reaches the file that holds it, and this route makes no call)"
+      ]
+    },
+    {
+      "id": "service-info",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/service-info.contract.yaml",
+      "page": "docs/features/service-info.md",
+      "networks": [],
+      "triggers": [
+        "GET /health",
+        "GET /status"
+      ],
+      "parties": []
+    },
+    {
+      "id": "solana-fungible-token-catalog",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-fungible-token-catalog.contract.yaml",
+      "page": "docs/features/solana-fungible-token-catalog.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/ft/verified"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"
+      ]
+    },
+    {
+      "id": "solana-nft-burn",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-nft-burn.contract.yaml",
+      "page": "docs/features/solana-nft-burn.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "POST /v1/solana-{env}/nft/{mintAddress}"
+      ],
+      "parties": [
+        "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a burn does not get that far)",
+        "Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client",
+        "Solana node of the network, for the lookup table a large compressed NFT burn needs, called directly",
+        "Triton One (asset index)"
+      ]
+    },
+    {
+      "id": "solana-nft-listing",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-nft-listing.contract.yaml",
+      "page": "docs/features/solana-nft-listing.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/nft"
+      ],
+      "parties": [
+        "NFT metadata hosts (the address each NFT names for its off-chain document)",
+        "Phantom blocklist (GitHub)",
+        "Public Solana cluster",
+        "Triton One"
+      ]
+    },
+    {
+      "id": "solana-nft-transfer",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-nft-transfer.contract.yaml",
+      "page": "docs/features/solana-nft-transfer.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "POST /v1/solana-{env}/nft/{mintAddress}/transfer"
+      ],
+      "parties": [
+        "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)",
+        "Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client",
+        "Triton One (asset index)"
+      ]
+    },
+    {
+      "id": "solana-powerup-build",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-powerup-build.contract.yaml",
+      "page": "docs/features/solana-powerup-build.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/powerups/{id}/build"
+      ],
+      "parties": [
+        "Solana node of the network, called directly without the provider client",
+        "TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)"
+      ]
+    },
+    {
+      "id": "solana-skr-staking",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-skr-staking.contract.yaml",
+      "page": "docs/features/solana-skr-staking.md",
+      "networks": [
+        "solana-mainnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/skr/stake"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One"
+      ]
+    },
+    {
+      "id": "solana-stake-accounts",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-stake-accounts.contract.yaml",
+      "page": "docs/features/solana-stake-accounts.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/account/{address}/stakes"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One"
+      ]
+    },
+    {
+      "id": "solana-swap-build",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-swap-build.contract.yaml",
+      "page": "docs/features/solana-swap-build.md",
+      "networks": [
+        "solana-mainnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/ft/swap/build"
+      ],
+      "parties": [
+        "0x (swap instructions; receives the mints, the amount, the slippage, the wallet address and the fee settings; every answer's signature is checked)",
+        "CoinGecko",
+        "Jupiter (Metis swap build; receives the mints, the amount, the slippage, the wallet address and the fee settings)",
+        "Solana node of the network, called directly without the provider client",
+        "TRM Labs (sanctions screening on Jupiter rows; receives the wallet address)",
+        "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"
+      ]
+    },
+    {
+      "id": "solana-token-search",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-token-search.contract.yaml",
+      "page": "docs/features/solana-token-search.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/ft/search"
+      ],
+      "parties": [
+        "CoinGecko (token list)",
+        "Triton One"
+      ]
+    },
+    {
+      "id": "solana-transaction-enrichment",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-transaction-enrichment.contract.yaml",
+      "page": "docs/features/solana-transaction-enrichment.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/account/{address}/transactions"
+      ],
+      "parties": [
+        "CoinGecko (token catalog)",
+        "NFT metadata hosts (the address each NFT names for its off-chain document)",
+        "Public Solana cluster",
+        "Triton One"
+      ]
+    }
+  ],
+  "uncovered": [
+    "job listTokensJob",
+    "job recordSkrSharePriceJob",
+    "job refreshPricesJob",
+    "job refreshSanctionsJob"
+  ]
+}

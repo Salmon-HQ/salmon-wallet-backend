@@ -100,7 +100,7 @@ Every decision below was taken by reading the code at the branch point (`3891cb8
 
 ## R15. Things deliberately left as reviewed by a person (FR-012)
 
-The order of `files`; `summary`, every `when`/`outcome` sentence, `providerChoice`; the status of each error pair; cache `what`/`where`/`ttlSeconds`; page sizes and other `limits` beyond the rate-limit tier; that the error set is closed; that the walk's over-approximation (R4) hides nothing. Everything else on the page carries "checked".
+The order of `files`; `summary`, every `when`/`outcome` sentence, `providerChoice`; the status of each error pair; cache `what`/`where`/`ttlSeconds`; page sizes and other `limits` beyond the rate-limit tier; that the error set is closed; that the walk's over-approximation (R4) hides nothing; the `why` of each `notCalled` entry; a transaction's `feePayer` and `signing`, and that a `programs` list is complete. Everything else on the page carries "checked".
 
 ## Runs
 

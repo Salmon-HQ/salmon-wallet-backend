@@ -1,0 +1,109 @@
+version: 1
+owner: Luca
+id: solana-powerup-build
+kind: http
+summary: Builds the unsigned transaction of the Powerup the wallet names (today the Memo note, and a test Powerup that is always refused, both switched on only on the local stage, so this route answers 404 on every deployed stage), after checking where the Powerup is offered, the request's fields and the programs the transaction calls, and simulates it before answering; the wallet signs and sends it.
+trigger: 'GET /v1/solana-{env}/powerups/{id}/build'
+networks:
+  - solana-mainnet
+  - solana-devnet
+availability:
+  capability: param
+stageSwitch:
+  powerup: param
+files:
+  - src/routes/solana/solana-powerups-router.js
+  - src/controllers/solana/solana-powerups-controller.js
+  - src/services/solana/powerups/powerup-build-service.js
+  - src/services/solana/powerups/unsigned-transaction-builder.js
+resource: src/resources/solana/solana-powerup-build-resource.js
+providerChoice: The checks run in this order. The rate limit of transaction routes; the availability gate, which reads the caller's country from its IP in the country database packaged with the code (the IP is sent nowhere), the platform from the x-salmon-platform header and the table of where each capability is offered (the stage's AWS SSM parameter named by AVAILABILITY_TABLE_PARAMETER, which the check cannot see), and logs the decision with the country and never the address; then publicKey; then the Powerup must exist in the registry with a builder and be switched on for this network in the stage file; then the Powerup's own fields. The wallet's address then goes to the network's Solana node, called directly (Triton where Triton hosts the network, the public cluster elsewhere), for a recent block reference, the recent priority fees on the accounts the transaction writes, and the simulation. The gate screens the address against the sanctions lists, and TRM Labs, only when the table's row for the id names a provider Salmon screens for (Jupiter); the built-in table has no row for any Powerup this route builds.
+outsideSystems:
+  - name: Solana node of the network, called directly without the provider client
+    profile: none
+    file: src/services/solana/powerups/powerup-build-service.js
+    settings:
+      - POWERUP_PRIORITY_FEE_MICROLAMPORTS
+  - name: TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)
+    profile: trm
+    settings:
+      - TRM_API_KEY
+cache: none
+onFailure:
+  - when: The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network.
+    outcome: The request is answered 404 not_found, the same answer as a Powerup that does not exist.
+    errors:
+      - not_found
+  - when: The id's row marks the caller's country as unavailable.
+    outcome: The request is answered 403 before any build.
+    errors:
+      - region_restricted
+  - when: The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned.
+    outcome: The request is answered 403 before any build; the refusal is logged with the capability, platform and country, not the address. A TRM verdict is kept 24 hours by address.
+    errors:
+      - wallet_restricted
+  - when: The country database cannot be opened, or a screening is needed and the Treasury list copy is missing or older than seven days.
+    outcome: The request is answered 503.
+    errors:
+      - upstream_unavailable
+  - when: publicKey is missing or is not a Solana address, or a Powerup field is missing, malformed or too long (a Memo note over 256 bytes).
+    outcome: The request is answered 400 before any call to the Solana node.
+    errors:
+      - missing_parameter
+      - invalid_parameter
+      - note_too_long
+  - when: The stage's configuration is invalid, so it has no Powerups block.
+    outcome: The request is answered 503.
+    errors:
+      - network_catalog_unavailable
+  - when: The built transaction calls a program the registry entry does not declare (the compute budget program is always allowed), names an undeclared lookup table, or needs any signature other than the wallet's.
+    outcome: The request is answered 502 and the mismatch is logged; no transaction is returned.
+    errors:
+      - provider_program_mismatch
+      - provider_signer_mismatch
+  - when: The simulation rejects the transaction, or the node cannot simulate it.
+    outcome: The request is answered 422 simulation_failed, or 503 simulation_unavailable; no transaction is returned.
+    errors:
+      - simulation_failed
+      - simulation_unavailable
+  - when: The recent priority fees cannot be read.
+    outcome: The minimum priority fee is used and the miss is logged.
+errors:
+  - status: 400
+    code: missing_parameter
+  - status: 400
+    code: invalid_parameter
+  - status: 400
+    code: note_too_long
+  - status: 403
+    code: region_restricted
+  - status: 403
+    code: wallet_restricted
+  - status: 404
+    code: not_found
+  - status: 422
+    code: simulation_failed
+  - status: 429
+    code: too_many_requests
+  - status: 502
+    code: provider_program_mismatch
+  - status: 502
+    code: provider_signer_mismatch
+  - status: 503
+    code: simulation_unavailable
+  - status: 503
+    code: network_catalog_unavailable
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: tx
+  expiry: The answer says the transaction expires 60 seconds after it was built.
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction:
+  registry: param
+  feePayer: The wallet named by publicKey; the transaction carries a compute-unit price, the 75th percentile of recent fees on the accounts it writes clamped to a fixed range, or the value POWERUP_PRIORITY_FEE_MICROLAMPORTS pins.
+  signing: The backend never signs. The transaction is compiled with the wallet as payer and no signature, and a build that needs any other signer is refused.
+simulation: Every build is simulated on the network before it is returned, and the compute-unit limit comes from the simulation plus a margin; a rejected simulation is refused, never returned.
+uses: []

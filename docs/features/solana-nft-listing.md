@@ -92,17 +92,17 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | 503 | `upstream_unavailable` |
 | 500 | `server_error` |
 
-## Reached code that calls out without a provider profile (not judged by the check)
+## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it; the feature may never call it. Only a file marked as declared is one the contract says the feature reaches.
+A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
 - `src/repositories/solana/nft-metadata-repository.js`, declared as "NFT metadata hosts (the address each NFT names for its off-chain document)"
 - `src/services/shared/scam-service.js`, declared as "Phantom blocklist (GitHub)"
-- `src/services/shared/trustwallet-service.js`
-- `src/services/solana/address-lookup-table-service.js`
-- `src/services/solana/burn-service.js`
-- `src/services/solana/nft-transfer-service.js`
-- `src/services/solana/solana-address-service.js`
+- `src/services/shared/trustwallet-service.js`, not called: Reached because the NFT resource requires resource-includes.js; the listing calls only its includeBlacklisted, and the TrustWallet token list is read by includeLogo, which only the balance calls.
+- `src/services/solana/address-lookup-table-service.js`, not called: Required by burn-service.js for the compressed NFT burn; the burn route calls it, this feature never does.
+- `src/services/solana/burn-service.js`, not called: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
+- `src/services/solana/nft-transfer-service.js`, not called: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
+- `src/services/solana/solana-address-service.js`, not called: Required by solana-nft-service.js to find the token account a printed edition burn needs; only the burn route calls it.
 
 ## What the check cannot judge
 
@@ -111,4 +111,6 @@ A file is listed here because a file on the feature's path imports it; the featu
 - The HTTP status of each error pair, and that the list of errors is complete.
 - What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).
 - Page sizes, paging and every limit other than the rate-limit tier.
-- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses and a middleware only when the route statement calls it, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That a file under `notCalled` is never called by the feature: the check proves the file is reached and opens a client outside `providerCall`, a person confirms the `why`. A system called from a file the walk never reaches, or through a client the check does not recognise, is not seen at all.
+- For a transaction: the fee payer and the signing note, and, under `programs`, that the list is complete (the check proves each name is used by the reached code, not that no other program can be called).

@@ -1,0 +1,84 @@
+version: 1
+owner: Luca
+id: coingecko-market-data
+kind: http
+summary: Gives the wallet market data from CoinGecko, the rate of each supported currency against the US dollar, a coin's price chart and a coin's description with its market figures, by CoinGecko coin id or by token contract address, served from a short-lived copy and from an older copy when CoinGecko fails.
+trigger:
+  - 'GET /v1/exchange-rates'
+  - 'GET /v1/chart/{coinId}'
+  - 'GET /v1/chart/{platform}/contract/{address}'
+  - 'GET /v1/coin/{coinId}'
+  - 'GET /v1/coin/{platform}/contract/{address}'
+networks: none
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/shared/coingecko-router.js
+  - src/controllers/shared/coingecko-controller.js
+  - src/services/shared/coingecko-service.js
+  - src/repositories/shared/coingecko-repository.js
+responds: controller
+providerChoice: Every route asks CoinGecko alone, sending only what the request names, a coin id or a platform and contract address, the currency and the number of days; no wallet address is part of these requests. The key is sent only when COINGECKO_API_KEY is set, under the paid or the demo header name depending on the address COINGECKO_API_URL points to.
+outsideSystems:
+  - name: CoinGecko
+    profile: coingecko
+    settings:
+      - COINGECKO_API_URL
+      - COINGECKO_API_KEY
+cache:
+  what: Each answer, by what the request names, in two copies. The short-lived copy serves first, 15 minutes for the exchange rates, 5 minutes for a chart (1 hour for 'max', 'ytd' or more than 30 days), 10 minutes for a coin description; a CoinGecko 404 is stored the same way, so an unlisted id costs one CoinGecko call per window. The older copy, 6 hours (24 hours for a long chart and for a coin description), is served when the fetch fails and while another request is refreshing the same entry, which holds a lock of 6 seconds so CoinGecko is asked once per entry.
+  where: The stage's Redis database, shared by every instance.
+  ttlSeconds: 300
+  file: src/infrastructure/cache/cache-helper.js
+onFailure:
+  - when: The coin id, platform, contract address, currency or days is not in the accepted form (days ytd, max or a whole number of at least 1; a larger number is cut to 365).
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - invalid_parameter
+  - when: CoinGecko does not list the contract address.
+    outcome: The request is answered 404 with a code the wallet reads as "no data for this token".
+    errors:
+      - chart_not_found
+      - info_not_found
+  - when: CoinGecko does not know the coin id, or refuses the request as malformed.
+    outcome: The error handler passes CoinGecko's status on, 404 not_found or 400 bad_request.
+    errors:
+      - not_found
+      - bad_request
+  - when: CoinGecko fails or answers in a shape the service cannot read (for the rates, no US dollar rate), and an older copy is kept.
+    outcome: The older copy is served and the failure is logged.
+  - when: The same failure with no older copy, the request's time budget spent, CoinGecko's shared rate limit exhausted, or its circuit open.
+    outcome: The request is answered 503 for the budget, the rate limit and the circuit, else 500.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+      - server_error
+errors:
+  - status: 400
+    code: invalid_parameter
+  - status: 400
+    code: bad_request
+  - status: 404
+    code: chart_not_found
+  - status: 404
+    code: info_not_found
+  - status: 404
+    code: not_found
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  days: A chart covers at most 365 days, CoinGecko's free-tier limit.
+  browserCache: The answer carries Cache-Control max-age=900 for the exchange rates and max-age=300 for charts and coin descriptions; a 404 for an unlisted contract address drops it.
+  firewall: In production API Gateway gives GET /v1/exchange-rates its own throttle (20 requests per second, 40 at once) and the AWS firewall caps each IP more tightly on it than on other paths (custom.wafExchangeRatesLimitPerIp in serverless.yml); every path is capped per IP (custom.wafRateLimitPerIp).
+transaction: none
+uses: []

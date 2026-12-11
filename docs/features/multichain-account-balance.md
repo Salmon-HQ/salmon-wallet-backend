@@ -10,7 +10,7 @@ The diagram shows what the code can reach. The check follows whole files, so a f
 
 ```mermaid
 flowchart TD
-  n0(["GET /v1/{param}/account/{address}/balance"])
+  n0(["GET /v1/bitcoin-{env}/account/{address}/balance, GET /v1/solana-{env}/account/{address}/balance"])
   n1["src/routes/multichain/account-router.js"]
   n2["src/controllers/multichain/account-controller.js"]
   n3["src/services/multichain/account-service.js"]
@@ -18,20 +18,24 @@ flowchart TD
   n5["src/services/solana/solana-balance-provider.js"]
   n6["src/services/solana/solana-ft-service.js"]
   n7["src/services/solana/token-metadata-service.js"]
+  n8["src/middlewares/multinetwork.js"]
   c0[("cache src/infrastructure/cache/cache-helper.js")]
   s0{{"Triton One"}}
   s1{{"CoinGecko"}}
   s2{{"mempool.space (Esplora)"}}
   s3{{"blockstream.info (Esplora)"}}
+  s4{{"TrustWallet asset CDN (token logos, only when the caller asks for include=logo)"}}
   e0[/"503 upstream_unavailable"/]
   e1[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
   r0(["shaped by src/resources/shared/account-balance-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4 --> n5 --> n6 --> n7
   n7 -.-> c0
+  n1 -->|"middleware"| n8
   n7 --> s0
   n6 --> s1
   n4 --> s2
   n4 --> s3
+  n2 --> s4
   n2 -.->|"The Solana node answers an error for any of the three reads (SOL balance, Token accounts, Token-2022 accounts)."| e0
   n2 -.->|"The request's time budget is spent, a provider's shared rate limit is exhausted, or its circuit is open."| e1
   n2 --> r0
@@ -41,7 +45,7 @@ flowchart TD
 
 | Fact | Value | Checked by |
 | --- | --- | --- |
-| Trigger | `GET /v1/{param}/account/{address}/balance` | check |
+| Trigger | `GET /v1/bitcoin-{env}/account/{address}/balance, GET /v1/solana-{env}/account/{address}/balance` | check |
 | Summary | Lists what a Solana or Bitcoin address holds (the native coin and, on Solana, each token), with each amount in base units and a USD price where one is known. | reviewer |
 | Owner | Luca | reviewer |
 | Networks | `bitcoin-mainnet`, `bitcoin-testnet`, `solana-mainnet`, `solana-testnet`, `solana-devnet` | check |
@@ -70,6 +74,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | CoinGecko | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/services/shared/coingecko-service.js` | - |
 | mempool.space (Esplora) | `mempool` | none | `src/infrastructure/esplora-client.js` | - |
 | blockstream.info (Esplora) | `blockstream` | none | `src/infrastructure/esplora-client.js` | - |
+| TrustWallet asset CDN (token logos, only when the caller asks for include=logo) | none, `src/services/shared/trustwallet-service.js` | none | `src/services/shared/trustwallet-service.js` | - |
 
 ## On failure
 
@@ -92,12 +97,12 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | 503 | `upstream_unavailable` |
 | 500 | `server_error` |
 
-## Reached code that calls out without a provider profile (not judged by the check)
+## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it; the feature may never call it. Only a file marked as declared is one the contract says the feature reaches.
+A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
-- `src/services/shared/scam-service.js`
-- `src/services/shared/trustwallet-service.js`
+- `src/services/shared/scam-service.js`, not called: Reached because the balance resource requires resource-includes.js; the balance calls only its includeLogo, and the scam host list is read by includeBlacklisted, which only the NFT listing calls.
+- `src/services/shared/trustwallet-service.js`, declared as "TrustWallet asset CDN (token logos, only when the caller asks for include=logo)"
 
 ## What the check cannot judge
 
@@ -106,4 +111,6 @@ A file is listed here because a file on the feature's path imports it; the featu
 - The HTTP status of each error pair, and that the list of errors is complete.
 - What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).
 - Page sizes, paging and every limit other than the rate-limit tier.
-- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses and a middleware only when the route statement calls it, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).
+- That a file under `notCalled` is never called by the feature: the check proves the file is reached and opens a client outside `providerCall`, a person confirms the `why`. A system called from a file the walk never reaches, or through a client the check does not recognise, is not seen at all.
+- For a transaction: the fee payer and the signing note, and, under `programs`, that the list is complete (the check proves each name is used by the reached code, not that no other program can be called).
