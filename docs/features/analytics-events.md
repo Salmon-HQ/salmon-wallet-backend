@@ -2,7 +2,7 @@
 
 Generated from `src/analytics/analytics-events.contract.yaml` by `npm run generate:contracts`. Never edit this page by hand: change the contract and run the command.
 
-Takes the wallet's anonymous usage events in batches, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4, with the time of transaction events cut to the day; it runs as its own function, apart from the wallet API.
+Takes the wallet's usage events in batches, which carry a random id made when the wallet is installed and never an address or a name, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4; a transaction event keeps only its day, and any other event reaches Google Analytics 4 with the hour it arrived; it runs as its own function, apart from the wallet API.
 
 ## Flow
 
@@ -33,7 +33,7 @@ flowchart TD
 | Fact | Value | Checked by |
 | --- | --- | --- |
 | Trigger | `POST /v1/events` | check |
-| Summary | Takes the wallet's anonymous usage events in batches, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4, with the time of transaction events cut to the day; it runs as its own function, apart from the wallet API. | reviewer |
+| Summary | Takes the wallet's usage events in batches, which carry a random id made when the wallet is installed and never an address or a name, keeps only known events with allowed, non-identifying fields, and stores them in a local file or forwards them to Google Analytics 4; a transaction event keeps only its day, and any other event reaches Google Analytics 4 with the hour it arrived; it runs as its own function, apart from the wallet API. | reviewer |
 | Owner | Luca | reviewer |
 | Networks | none (no trigger names a network) | check |
 | Availability | not region-gated | check |
@@ -41,7 +41,7 @@ flowchart TD
 | Files | `src/analytics/handler.js` → `src/analytics/sink.js` | check |
 | Order of the files as the flow | as listed in Files | reviewer |
 | Response | written by the handler `handler` of `src/analytics/handler.js` | check |
-| Provider choice | Where the events go is decided by ANALYTICS_SINK in the stage's configuration, which the check cannot see. The file sink, the default, appends each record as one JSON line to the file named by ANALYTICS_FILE_PATH. The ga4 sink posts them to Google Analytics 4's Measurement Protocol, up to 25 per request, with the wallet's random install id as the client id, the session id, the platform, the app version and the event's allowed fields, dated to the hour the batch arrived; the user's IP is never read by the handler and never forwarded, so Google sees only this function's address. | reviewer |
+| Provider choice | Where the events go is decided by ANALYTICS_SINK in the stage's configuration, which the check cannot see. Production's configuration sets ga4, and staging's sets file, in the function's temporary disk, which is discarded with it. The file sink, the default where nothing is set, appends each record as one JSON line to the file named by ANALYTICS_FILE_PATH. The ga4 sink posts them to Google Analytics 4's Measurement Protocol, up to 25 per request, with the wallet's random install id as the client id, the session id, the platform, the app version and the event's allowed fields, dated to the hour the batch arrived, or to the start of the day for a transaction event; the user's IP is never read by the handler and never forwarded, so Google sees only this function's address. | reviewer |
 | Cache | none | reviewer |
 | Rate-limit tier | none | check |
 | Limit batch | At most 100 events are read from one request; the rest are counted as rejected. | reviewer |
