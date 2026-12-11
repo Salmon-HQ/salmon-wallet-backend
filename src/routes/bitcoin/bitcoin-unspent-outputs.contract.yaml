@@ -1,0 +1,67 @@
+version: 1
+owner: Luca
+id: bitcoin-unspent-outputs
+kind: http
+summary: Lists every confirmed unspent output of a Bitcoin address in one answer, which is what the wallet spends from when it builds a Bitcoin transaction.
+trigger: 'GET /v1/bitcoin-{env}/account/{address}/utxo'
+networks:
+  - bitcoin-mainnet
+  - bitcoin-testnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/bitcoin/bitcoin-account-router.js
+  - src/controllers/bitcoin/bitcoin-account-controller.js
+  - src/services/bitcoin/bitcoin-utxo-service.js
+  - src/infrastructure/esplora-client.js
+resource: src/resources/bitcoin/bitcoin-utxo-resource.js
+providerChoice: The address goes to the public Esplora API at mempool.space, twice when it has unspent outputs (the outputs, then its history to read the address's locking script); when mempool.space is unreachable, times out or answers 5xx or 429, the same read goes to blockstream.info. Neither host takes a credential. Outputs not yet confirmed are left out, and the backend never receives or relays a signed transaction.
+outsideSystems:
+  - name: mempool.space (Esplora)
+    profile: mempool
+    settings: []
+  - name: blockstream.info (Esplora)
+    profile: blockstream
+    settings: []
+cache: none
+onFailure:
+  - when: The address is not a Bitcoin address.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - invalid_parameter
+  - when: The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500).
+    outcome: The request is answered 422; there is no paging to fall back to.
+    errors:
+      - utxo_set_too_large
+  - when: The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: mempool.space is unreachable, times out, or answers 5xx or 429.
+    outcome: The same read goes to blockstream.info; when both hosts fail without a status the request is answered 500.
+    errors:
+      - server_error
+  - when: An output record lacks what a spend needs.
+    outcome: It is dropped from the list rather than sent with empty fields.
+errors:
+  - status: 400
+    code: invalid_parameter
+  - status: 422
+    code: utxo_set_too_large
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []

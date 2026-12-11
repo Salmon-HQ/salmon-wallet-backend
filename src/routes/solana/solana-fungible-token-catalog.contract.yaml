@@ -1,0 +1,65 @@
+version: 1
+owner: Luca
+id: solana-fungible-token-catalog
+kind: http
+summary: Returns the full list of Solana tokens Salmon recognises, built from CoinGecko's Solana token list and ordered by market size, each tagged verified (the top market-cap tier) or community.
+trigger: 'GET /v1/solana-{env}/ft/verified'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-ft-router.js
+  - src/controllers/solana/solana-ft-controller.js
+  - src/services/solana/solana-ft-service.js
+  - src/services/solana/token-catalog-service.js
+  - src/services/shared/coingecko-service.js
+resource: src/resources/solana/solana-ft-batch-resource.js
+providerChoice: The request carries no user data. The list is CoinGecko's mainnet Solana token list joined with its coin ids and its top 1000 Solana coins by market cap, so testnet and devnet receive the same mainnet list; every item carries chainId 101 (mainnet).
+outsideSystems:
+  - name: CoinGecko
+    profile: coingecko
+    settings:
+      - COINGECKO_API_URL
+      - COINGECKO_API_KEY
+  - name: Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+cache:
+  what: The finished list, per network. Beneath it the catalog snapshot it is built from is kept 24 hours (CoinGecko's terms ask for a refresh at least daily), with a 48-hour copy served while a rebuild fails, and each instance reuses the snapshot for 5 minutes in memory.
+  where: The stage's Redis database, shared by every instance.
+  ttlSeconds: 300
+  file: src/repositories/solana/solana-ft-repository.js
+onFailure:
+  - when: CoinGecko cannot rebuild the snapshot (any of its three lists fails) and a 48-hour copy exists.
+    outcome: The copy is served and the failure is logged.
+  - when: CoinGecko cannot rebuild the snapshot and no copy exists.
+    outcome: The request fails rather than serving an empty list; 503 when CoinGecko's circuit is open, its rate limit is spent or the time budget is gone, otherwise 500.
+    errors:
+      - upstream_unavailable
+      - upstream_rate_limited
+      - request_budget_exhausted
+      - server_error
+  - when: The cached list is an empty array.
+    outcome: It is treated as missing and the list is read again, so an empty catalog is never served for five minutes.
+errors:
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds on every path (custom.wafRateLimitPerIp in serverless.yml); this path is not among the tighter provider paths.
+transaction: none
+uses: []

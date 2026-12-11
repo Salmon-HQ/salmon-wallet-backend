@@ -1,0 +1,77 @@
+version: 1
+owner: Luca
+id: solana-token-search
+kind: http
+summary: Finds Solana tokens by symbol, name or mint address in Salmon's token list, best matches first, and resolves a mint address that is not on the list from the chain so any token can be found by its address.
+trigger: 'GET /v1/solana-{env}/ft/search'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-ft-router.js
+  - src/controllers/solana/solana-ft-controller.js
+  - src/services/solana/solana-ft-service.js
+  - src/services/solana/token-metadata-service.js
+resource: src/resources/solana/solana-ft-batch-resource.js
+providerChoice: The search text is matched inside the backend against the token list built from CoinGecko, which never receives it. The up to 50 matching mints, or the text itself when nothing on the list matches and it is a valid Solana address, go to Triton's asset index for each token's on-chain description; no wallet address is sent. Devnet without TRITON_RPC_URL_DEVNET, and testnet always, send that read to the public Solana cluster, which has no asset index.
+outsideSystems:
+  - name: Triton One
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: CoinGecko (token list)
+    profile: coingecko
+    settings:
+      - COINGECKO_API_URL
+      - COINGECKO_API_KEY
+cache:
+  what: Each token's on-chain description, per network and mint, for one hour. The token list it searches is the same 24-hour catalog snapshot the verified list is built from.
+  where: The stage's Redis database, shared by every instance.
+  ttlSeconds: 3600
+  file: src/infrastructure/cache/cache-helper.js
+onFailure:
+  - when: The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - missing_parameter
+      - invalid_parameter
+  - when: The token list snapshot cannot be rebuilt from CoinGecko and no 48-hour copy exists.
+    outcome: The search fails rather than answering from an empty list.
+    errors:
+      - server_error
+  - when: The asset index read fails or answers an error.
+    outcome: The search fails; there is no answer without the on-chain descriptions.
+    errors:
+      - server_error
+  - when: The request's time budget is spent, a provider's shared rate limit is exhausted, or its circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+errors:
+  - status: 400
+    code: missing_parameter
+  - status: 400
+    code: invalid_parameter
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  paging: At most 50 results, in one answer; there is no paging.
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []

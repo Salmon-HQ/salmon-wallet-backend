@@ -1,0 +1,45 @@
+version: 1
+owner: Luca
+id: network-catalog
+kind: http
+summary: Lists every network the wallet knows, with whether each one is switched on for this stage, which screens and Powerups it offers, and the RPC address a wallet may use (on Solana a public one that never carries the provider credential).
+trigger: 'GET /v1/networks'
+networks:
+  - bitcoin-mainnet
+  - bitcoin-testnet
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+  - ethereum-mainnet
+  - ethereum-sepolia
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/shared/network-router.js
+  - src/controllers/shared/network-controller.js
+  - src/services/shared/network-catalog-service.js
+  - src/services/shared/network-capabilities-service.js
+resource: src/resources/shared/network-resource.js
+providerChoice: Nothing outside the backend is called and the request carries no user data. What each network offers comes from the stage file the deployment's NODE_ENV names; the Solana RPC address published is SOLANA_PUBLIC_RPC_URL_<ENV> when set, else the public Solana cluster, never the Triton address that carries the token. Each Ethereum network publishes ETHEREUM_MAINNET_RPC_URL or ETHEREUM_SEPOLIA_RPC_URL as set, so those must hold public addresses. solana-mainnet carries CoinGecko's attribution text.
+outsideSystems:
+  - name: CoinGecko (only its attribution text is read; the check reaches the file that holds it, and this route makes no call)
+    profile: coingecko
+    settings: []
+cache: none
+onFailure:
+  - when: NODE_ENV names no known stage, its stage file cannot be loaded, or the stage file's Powerups block is malformed.
+    outcome: The request is answered 503 instead of a list whose networks are all switched off; the misconfiguration is logged.
+    errors:
+      - network_catalog_unavailable
+errors:
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: network_catalog_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds on every path (custom.wafRateLimitPerIp in serverless.yml); this path is not among the tighter provider paths.
+transaction: none
+uses: []

@@ -1,0 +1,68 @@
+version: 1
+owner: Luca
+id: bitcoin-account-history
+kind: http
+summary: Lists the confirmed transactions of a Bitcoin address, newest first, each described as what was sent or received and the fee paid.
+trigger: 'GET /v1/bitcoin-{env}/account/{address}/transactions'
+networks:
+  - bitcoin-mainnet
+  - bitcoin-testnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/bitcoin/bitcoin-account-router.js
+  - src/controllers/bitcoin/bitcoin-account-controller.js
+  - src/services/bitcoin/bitcoin-transaction-service.js
+  - src/infrastructure/esplora-client.js
+resource: src/resources/bitcoin/bitcoin-transaction-resource.js
+providerChoice: The address, and the cursor of a deeper page, go to the public Esplora API at mempool.space; when mempool.space is unreachable, times out or answers 5xx or 429, the same read goes to blockstream.info. Neither host takes a credential. Transactions still waiting in the mempool are left out.
+outsideSystems:
+  - name: mempool.space (Esplora)
+    profile: mempool
+    settings: []
+  - name: blockstream.info (Esplora)
+    profile: blockstream
+    settings: []
+cache:
+  what: The first page of an address's history, per network, address and page size.
+  where: Memory of each running instance (not shared between instances).
+  ttlSeconds: 15
+  file: src/infrastructure/cache/transaction-history-cache.js
+onFailure:
+  - when: The address is not a Bitcoin address, or pageToken is not a transaction id.
+    outcome: The request is answered 400 before any outside call, so the cursor can never steer the request to another Esplora endpoint.
+    errors:
+      - invalid_parameter
+  - when: The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: mempool.space is unreachable, times out, or answers 5xx or 429.
+    outcome: The same read goes to blockstream.info. A 400, 404 or 422 from either host is not retried and reaches the client with the same status; when both hosts fail without a status the request is answered 500.
+    errors:
+      - server_error
+errors:
+  - status: 400
+    code: invalid_parameter
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  pageSize:
+    min: 10
+    max: 100
+    default: 100
+  paging: Esplora answers in chunks of 25 confirmed transactions (50 on mempool.space's first answer); the service reads chunks until the page is full, and a deeper page follows the id of the last transaction of the previous one (pageToken).
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []
