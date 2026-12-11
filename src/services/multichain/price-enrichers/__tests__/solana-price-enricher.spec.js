@@ -146,4 +146,16 @@ describe('solana-price-enricher', () => {
     expect(out[0]._usdBalance).toBe(0);
     expect(out[0]._price).toBe(1.0);
   });
+
+  it('serves the balance without prices when CoinGecko cannot be asked', async () => {
+    // A price is a courtesy on top of the balance: losing the quote must not
+    // lose the list of what the address holds.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    coingecko.getTokenPrices.mockRejectedValue(new Error('circuit open'));
+    const items = [buildSolItem('1000000000'), buildSplItem('mint-a', '5000000')];
+
+    await expect(enrich(items, {})).resolves.toEqual(items);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[BALANCE_PRICE]'));
+    warn.mockRestore();
+  });
 });
