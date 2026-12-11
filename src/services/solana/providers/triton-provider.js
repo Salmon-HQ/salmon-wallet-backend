@@ -35,6 +35,7 @@ const { resolveToken2022Metadata } = require('./token2022-metadata');
 const { parseTransaction } = require('../parser');
 const {
   isHeldByOwner,
+  dasCollection,
   transformDasAsset,
   fetchToken2022NftsByOwner,
   paginateNfts,
@@ -315,7 +316,8 @@ const provider = {
   },
 
   /**
-   * DAS getAssets → Map<mint, metadata>.
+   * DAS getAssets → Map<mint, metadata>. `verifiedCollection` is what the
+   * history's spam filter reads; a mint DAS did not answer for has no entry.
    */
   async getNftMetadataBatch(mints, environment = 'mainnet') {
     const result = new Map();
@@ -330,6 +332,7 @@ const provider = {
             name: metadata?.name || null,
             symbol: metadata?.symbol || null,
             image: links?.image || null,
+            verifiedCollection: dasCollection(asset)?.verified === true,
           });
         }
       });
