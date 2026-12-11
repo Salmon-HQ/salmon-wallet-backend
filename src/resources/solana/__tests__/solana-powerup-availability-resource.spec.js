@@ -14,4 +14,10 @@ describe('solana-powerup-availability-resource', () => {
       { id: 'swap', enabled: false, reason: 'region' }
     );
   });
+
+  it('says when the region is off because the country is unknown', () => {
+    expect(
+      decorate({ id: 'swap', enabled: false, reason: 'region', countryUnknown: true })
+    ).toEqual({ id: 'swap', enabled: false, reason: 'region', countryUnknown: true });
+  });
 });

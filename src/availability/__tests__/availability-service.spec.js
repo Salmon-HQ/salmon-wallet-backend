@@ -41,7 +41,11 @@ describe('availability-service', () => {
 
     // An address the database cannot place could be in a blocked country.
     it('refuses swap when the country is unknown', () => {
-      expect(decide(table(), 'swap', 'ios', null)).toEqual({ enabled: false, reason: 'region' });
+      expect(decide(table(), 'swap', 'ios', null)).toEqual({
+        enabled: false,
+        reason: 'region',
+        countryUnknown: true,
+      });
     });
 
     it('keeps an unregulated capability open when the country is unknown', () => {

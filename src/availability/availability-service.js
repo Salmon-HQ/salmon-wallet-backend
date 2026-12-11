@@ -18,7 +18,7 @@ const SCREENED_BY_SALMON = ['jupiter'];
  * @param {string} capability
  * @param {'ios'|'android'|'extension'} platform
  * @param {string|null} country - ISO alpha-2, or null when unresolved.
- * @returns {{ enabled: boolean, reason?: 'region'|'maintenance'|'deprecated', provider?: string }}
+ * @returns {{ enabled: boolean, reason?: 'region'|'maintenance'|'deprecated', countryUnknown?: true, provider?: string }}
  */
 const decide = (table, capability, platform, country) => {
   const entry = table.capabilities?.[capability];
@@ -27,7 +27,12 @@ const decide = (table, capability, platform, country) => {
   if (!rows.enabled) return { enabled: false, reason: rows.reason };
   // A regulated capability is offered only where the country is known: an
   // address the database cannot place could be in a blocked country.
-  if (!country && REGULATED.includes(capability)) return { enabled: false, reason: 'region' };
+  // `countryUnknown` lets the wallet say "could not check your region" rather
+  // than "not offered in your region"; `reason` stays `region` for the
+  // wallets already installed, which drop any reason they do not know.
+  if (!country && REGULATED.includes(capability)) {
+    return { enabled: false, reason: 'region', countryUnknown: true };
+  }
   if (country && rows.unavailable.includes(country)) return { enabled: false, reason: 'region' };
   let provider = rows.default;
   if (country) {
