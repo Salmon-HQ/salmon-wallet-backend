@@ -1,0 +1,85 @@
+version: 1
+owner: Luca
+id: solana-nft-listing
+kind: http
+summary: Lists the NFTs a Solana address owns, one page at a time, with each NFT's name, image and collection, and hides the ones scored as spam unless the caller asks to see them.
+trigger: 'GET /v1/solana-{env}/nft'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-nft-router.js
+  - src/controllers/solana/solana-nft-controller.js
+  - src/services/solana/solana-nft-service.js
+  - src/services/solana/nft-metadata-hydrator.js
+  - src/repositories/solana/nft-metadata-repository.js
+resource: src/resources/solana/solana-nft-resource.js
+providerChoice: The owner's address goes to Triton twice, once to its asset index (every NFT the address owns, up to 1000, in one call) and once as a Token-2022 account read on the same endpoint. Testnet, and devnet without TRITON_RPC_URL_DEVNET, use the public Solana cluster instead, which has no asset index, so only Token-2022 NFTs can appear there. Each NFT's own document is then fetched from the address the NFT names, IPFS links through Filebase's public gateway (the backend fetches it, not the wallet, and sends no wallet address with it), and the hosts in Phantom's public blocklist mark NFTs whose image or document lives on a known scam host.
+outsideSystems:
+  - name: Triton One
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: Public Solana cluster
+    profile: solana-public
+    settings: []
+  - name: NFT metadata hosts (the address each NFT names for its off-chain document)
+    profile: none
+    file: src/repositories/solana/nft-metadata-repository.js
+    settings: []
+  - name: Phantom blocklist (GitHub)
+    profile: none
+    file: src/services/shared/scam-service.js
+    settings: []
+cache:
+  what: Each NFT's off-chain document, by its address, never by owner. A document at a content-addressed location (IPFS on that gateway, an Arweave transaction) is kept 30 days, any other one day, and a failed fetch one hour so a dead link is not retried on every request. The same store keeps Phantom's blocklist for one day. The list of what an owner holds is not cached.
+  where: The stage's Redis database, shared by every instance.
+  ttlSeconds: 86400
+  file: src/repositories/helper.js
+onFailure:
+  - when: The publicKey query parameter is missing or is not a Solana address.
+    outcome: The request is answered 400 before any outside call.
+    errors:
+      - bad_request
+  - when: The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open.
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: An NFT's document cannot be fetched within 3 seconds, is larger than 512 KB, or sits on a private network address, or the whole listing's 8-second budget for these fetches is spent.
+    outcome: That NFT is served without the document's fields and marked unresolved, and the spam score skips the checks that need those fields, so a dead link never hides an NFT the user owns.
+  - when: Phantom's blocklist cannot be fetched and no copy is cached.
+    outcome: The error is not caught on the way to the response, so the listing answers 500.
+    errors:
+      - server_error
+errors:
+  - status: 400
+    code: bad_request
+  - status: 404
+    code: nfts_not_found
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: tx
+  pageSize:
+    min: 1
+    max: 100
+    default: 50
+  paging: The page is cut from one list of up to 1000 NFTs that the asset index returns in a single call, by limit and offset; an owner with more than 1000 NFTs sees only the first 1000.
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []

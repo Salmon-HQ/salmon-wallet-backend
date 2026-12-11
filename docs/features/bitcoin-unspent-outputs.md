@@ -1,0 +1,97 @@
+# bitcoin-unspent-outputs
+
+Generated from `src/routes/bitcoin/bitcoin-unspent-outputs.contract.yaml` by `npm run generate:contracts`. Never edit this page by hand: change the contract and run the command.
+
+Lists every confirmed unspent output of a Bitcoin address in one answer, which is what the wallet spends from when it builds a Bitcoin transaction.
+
+## Flow
+
+The diagram shows what the code can reach. The check follows whole files, so a file can show an edge to a system that only another of its functions calls.
+
+```mermaid
+flowchart TD
+  n0(["GET /v1/bitcoin-{env}/account/{address}/utxo"])
+  n1["src/routes/bitcoin/bitcoin-account-router.js"]
+  n2["src/controllers/bitcoin/bitcoin-account-controller.js"]
+  n3["src/services/bitcoin/bitcoin-utxo-service.js"]
+  n4["src/infrastructure/esplora-client.js"]
+  s0{{"mempool.space (Esplora)"}}
+  s1{{"blockstream.info (Esplora)"}}
+  e0[/"400 invalid_parameter"/]
+  e1[/"422 utxo_set_too_large"/]
+  e2[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
+  e3[/"500 server_error"/]
+  r0(["shaped by src/resources/bitcoin/bitcoin-utxo-resource.js"])
+  n0 --> n1 --> n2 --> n3 --> n4
+  n4 --> s0
+  n4 --> s1
+  n2 -.->|"The address is not a Bitcoin address."| e0
+  n2 -.->|"The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500)."| e1
+  n2 -.->|"The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open."| e2
+  n2 -.->|"mempool.space is unreachable, times out, or answers 5xx or 429."| e3
+  n2 --> r0
+```
+
+## Facts
+
+| Fact | Value | Checked by |
+| --- | --- | --- |
+| Trigger | `GET /v1/bitcoin-{env}/account/{address}/utxo` | check |
+| Summary | Lists every confirmed unspent output of a Bitcoin address in one answer, which is what the wallet spends from when it builds a Bitcoin transaction. | reviewer |
+| Owner | Luca | reviewer |
+| Networks | `bitcoin-mainnet`, `bitcoin-testnet` | check |
+| Availability | not region-gated | check |
+| Stage switch | none | check |
+| Files | `src/routes/bitcoin/bitcoin-account-router.js` → `src/controllers/bitcoin/bitcoin-account-controller.js` → `src/services/bitcoin/bitcoin-utxo-service.js` → `src/infrastructure/esplora-client.js` | check |
+| Order of the files as the flow | as listed in Files | reviewer |
+| Resource | `src/resources/bitcoin/bitcoin-utxo-resource.js` | check |
+| Provider choice | The address goes to the public Esplora API at mempool.space, twice when it has unspent outputs (the outputs, then its history to read the address's locking script); when mempool.space is unreachable, times out or answers 5xx or 429, the same read goes to blockstream.info. Neither host takes a credential. Outputs not yet confirmed are left out, and the backend never receives or relays a signed transaction. | reviewer |
+| Cache | none | reviewer |
+| Rate-limit tier | global | check |
+| Limit firewall | In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml). | reviewer |
+| Transaction | none | check |
+| Uses | none | check |
+
+`check` means `npm run check:contracts` proves the value against the code; `reviewer` means a person confirms it.
+
+## Outside systems
+
+Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/providers/profiles.js`](../../src/infrastructure/providers/profiles.js).
+
+| System | Profile | Settings | Reached from | Via |
+| --- | --- | --- | --- | --- |
+| mempool.space (Esplora) | `mempool` | none | `src/infrastructure/esplora-client.js` | - |
+| blockstream.info (Esplora) | `blockstream` | none | `src/infrastructure/esplora-client.js` | - |
+
+## On failure
+
+- The address is not a Bitcoin address. → The request is answered 400 before any outside call. Codes: `invalid_parameter`.
+- The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500). → The request is answered 422; there is no paging to fall back to. Codes: `utxo_set_too_large`.
+- The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
+- mempool.space is unreachable, times out, or answers 5xx or 429. → The same read goes to blockstream.info; when both hosts fail without a status the request is answered 500. Codes: `server_error`.
+- An output record lacks what a spend needs. → It is dropped from the list rather than sent with empty fields.
+
+## Errors
+
+| Status | Code |
+| --- | --- |
+| 400 | `invalid_parameter` |
+| 422 | `utxo_set_too_large` |
+| 429 | `too_many_requests` |
+| 503 | `request_budget_exhausted` |
+| 503 | `upstream_rate_limited` |
+| 503 | `upstream_unavailable` |
+| 500 | `server_error` |
+
+## Reached code that calls out without a provider profile (not judged by the check)
+
+None.
+
+## What the check cannot judge
+
+- The order of `files` as a description of the flow: the check proves each file requires the next, not that a request takes that path.
+- The `summary`, `providerChoice` and every `when` and `outcome` sentence.
+- The HTTP status of each error pair, and that the list of errors is complete.
+- What the cache holds, where it lives and how long (`what`, `where`, `ttlSeconds`).
+- Page sizes, paging and every limit other than the rate-limit tier.
+- That the walk hides nothing: it follows whole files and stops at routers, follows a controller only into what the handler of the route uses, stops at the files of `uses` contracts, and it only sees clients it recognises (axios, fetch, a Solana Connection, Umi).

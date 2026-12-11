@@ -1,0 +1,52 @@
+version: 1
+owner: Luca
+id: capability-availability
+kind: http
+summary: Tells the wallet which Powerups it may show on this network, for the caller's platform and country, and which swap provider serves the caller where swap is offered.
+trigger: 'GET /v1/solana-{env}/powerups/availability'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch: none
+files:
+  - src/routes/solana/solana-powerups-router.js
+  - src/controllers/solana/solana-powerups-controller.js
+  - src/availability/availability-service.js
+  - src/services/solana/powerups/powerup-catalog-service.js
+resource: src/resources/solana/solana-powerup-availability-resource.js
+providerChoice: No outside provider is called. The country comes from the caller's IP looked up in a country database packaged with the code (DB-IP Lite, with a fixed list of regions such as Crimea read first); the IP is never sent anywhere. The platform comes from the x-salmon-platform header, and an absent or unknown value is read as iOS, the most restrictive platform. The table of where each capability is offered is the stage's AWS SSM parameter named by AVAILABILITY_TABLE_PARAMETER, which the check cannot see. Which Powerups exist on the network comes from the stage file.
+outsideSystems: []
+cache:
+  what: The availability table read from AWS SSM. A table that cannot be refreshed keeps serving for at most one hour, then the built-in default table, the restrictive one, takes over.
+  where: Memory of each running instance (not shared between instances).
+  ttlSeconds: 300
+  file: src/availability/availability-table.js
+onFailure:
+  - when: The stage file has no Powerups block.
+    outcome: The request is answered 503 instead of an empty list.
+    errors:
+      - network_catalog_unavailable
+  - when: The country database cannot be opened.
+    outcome: The request is answered 503, never as "country unknown", and COUNTRY_DB_UNAVAILABLE is logged.
+    errors:
+      - upstream_unavailable
+  - when: The country database is older than 45 days on a deployed stage, the caller's IP is not in it, or the request arrived through more than one CloudFront hop.
+    outcome: The country is unknown, so swap (the regulated capability) is answered as off for reason region; other Powerups are decided without a country.
+  - when: The SSM parameter cannot be read, is missing, or does not pass validation.
+    outcome: The last good table keeps serving, for at most one hour, then the built-in default; each failure is logged as AVAILABILITY_TABLE.
+errors:
+  - status: 429
+    code: too_many_requests
+  - status: 503
+    code: network_catalog_unavailable
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: tx
+  firewall: In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml).
+transaction: none
+uses: []

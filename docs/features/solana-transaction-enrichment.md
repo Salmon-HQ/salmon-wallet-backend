@@ -32,8 +32,8 @@ flowchart TD
   n6 --> s0
   n5 --> s0
   n7 --> s1
-  n3 -.->|"via solana-fungible-token-catalog"| s2
-  n3 -.->|"via solana-nft-listing"| s3
+  n3 --> s2
+  n3 --> s3
   n2 -.->|"The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open."| e0
   n2 --> r0
 ```
@@ -71,8 +71,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | --- | --- | --- | --- | --- |
 | Triton One | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js`, `src/services/solana/token-metadata-service.js` | - |
 | Public Solana cluster | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
-| CoinGecko (token catalog) | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/services/shared/coingecko-service.js` | solana-fungible-token-catalog |
-| NFT metadata hosts (the address each NFT names for its off-chain document) | none, `src/repositories/solana/nft-metadata-repository.js` | none | `src/repositories/solana/nft-metadata-repository.js` | solana-nft-listing |
+| CoinGecko (token catalog) | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/services/shared/coingecko-service.js` | - |
+| NFT metadata hosts (the address each NFT names for its off-chain document) | none, `src/repositories/solana/nft-metadata-repository.js` | none | `src/repositories/solana/nft-metadata-repository.js` | - |
 
 ## On failure
 

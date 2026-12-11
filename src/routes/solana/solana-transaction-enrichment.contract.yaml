@@ -35,12 +35,10 @@ outsideSystems:
     settings:
       - COINGECKO_API_URL
       - COINGECKO_API_KEY
-    through: solana-fungible-token-catalog
   - name: NFT metadata hosts (the address each NFT names for its off-chain document)
     profile: none
     file: src/repositories/solana/nft-metadata-repository.js
     settings: []
-    through: solana-nft-listing
 cache:
   what: The first page of an address's history, per network, address, page size and spam setting.
   where: Memory of each running instance (not shared between instances).
