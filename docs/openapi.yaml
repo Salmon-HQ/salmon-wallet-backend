@@ -905,7 +905,8 @@ paths:
         When the caller's country cannot be worked out (private or unplaced
         address, a request through a CloudFront distribution in front of API
         Gateway, or a prod country database older than 45 days), `swap` is
-        `enabled: false` with `reason: region`; other Powerups are unaffected.
+        `enabled: false` with `reason: region` and `countryUnknown: true`; other
+        Powerups are unaffected.
       parameters:
         - $ref: '#/components/parameters/SolanaEnv'
         - $ref: '#/components/parameters/SalmonPlatform'
@@ -1328,6 +1329,11 @@ components:
         reason:
           type: string
           enum: [region, maintenance, deprecated]
+        countryUnknown:
+          type: boolean
+          description: |
+            Present and `true` only when `reason` is `region` because the
+            caller's country could not be worked out.
         provider:
           type: string
           enum: [jupiter, '0x']

@@ -60,7 +60,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 - The stage file has no Powerups block. → The request is answered 503 instead of an empty list. Codes: `network_catalog_unavailable`.
 - The country database cannot be opened. → The request is answered 503, never as "country unknown", and COUNTRY_DB_UNAVAILABLE is logged. Codes: `upstream_unavailable`.
-- The country database is older than 45 days on a deployed stage, the caller's IP is not in it, or the request arrived through more than one CloudFront hop. → The country is unknown, so swap (the regulated capability) is answered as off for reason region; other Powerups are decided without a country.
+- The country database is older than 45 days on a deployed stage, the caller's IP is not in it, or the request arrived through more than one CloudFront hop. → The country is unknown, so swap (the regulated capability) is answered as off for reason region with countryUnknown true, which lets the wallet say it could not check the region; other Powerups are decided without a country.
 - The SSM parameter cannot be read, is missing, or does not pass validation. → The last good table keeps serving, for at most one hour, then the built-in default; each failure is logged as AVAILABILITY_TABLE.
 
 ## Errors

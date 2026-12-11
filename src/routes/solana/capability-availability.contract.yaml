@@ -33,7 +33,7 @@ onFailure:
     errors:
       - upstream_unavailable
   - when: The country database is older than 45 days on a deployed stage, the caller's IP is not in it, or the request arrived through more than one CloudFront hop.
-    outcome: The country is unknown, so swap (the regulated capability) is answered as off for reason region; other Powerups are decided without a country.
+    outcome: The country is unknown, so swap (the regulated capability) is answered as off for reason region with countryUnknown true, which lets the wallet say it could not check the region; other Powerups are decided without a country.
   - when: The SSM parameter cannot be read, is missing, or does not pass validation.
     outcome: The last good table keeps serving, for at most one hour, then the built-in default; each failure is logged as AVAILABILITY_TABLE.
 errors:
