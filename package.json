@@ -22,6 +22,7 @@
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:contracts": "node scripts/check-contracts.mjs",
     "generate:contracts": "node scripts/check-contracts.mjs --write",
+    "check:frontend-routes": "node scripts/check-frontend-routes.mjs",
     "check:hidden-unicode": "node scripts/check-hidden-unicode.mjs",
     "check:serverless-cli": "serverless --version > /dev/null && node scripts/check-serverless-cli.mjs",
     "check:audit": "npm audit --omit=dev --audit-level=high",
