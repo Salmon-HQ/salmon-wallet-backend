@@ -171,6 +171,7 @@ test('records the share price once a day on read, and dates the history from the
     cache.storeInCache.mock.calls.filter(([key]) => key.startsWith('skr_share_price'))
   ).toHaveLength(1);
   expect(first.historySince).toBe(yesterday);
+  expect(first.historyAvailable).toBe(true);
   // 40,000 shares × (1.151142678 − 1.1505)
   expect(first.positions[0].history).toEqual([{ at: NOW, earned: 25707120n }]);
 });
@@ -210,6 +211,7 @@ test("leaves the history out, not inexact, when the owner's transactions cannot 
   const result = await getSkrStake(OWNER, locals, NOW);
 
   expect(result.positions[0].history).toEqual([]);
+  expect(result.historyAvailable).toBe(false);
   expect(result.positions[0].staked).toBe(46045707120n);
   warn.mockRestore();
 });

@@ -71,7 +71,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The network is not solana-mainnet. → The request is answered 404 before any outside call. Codes: `not_found`.
 - The owner query parameter is not a Solana address. → The request is answered 400 before any outside call. Codes: `bad_request`.
 - A read of the stake positions, the program's accounts, the owner's SKR balance or a position's oldest transaction fails or answers an error, and no stale copy of the answer is kept. → The request is answered 500; with a stale copy, that copy is served and the failure is logged. Codes: `server_error`.
-- The owner's transactions cannot be read, or the node lists one it cannot serve yet. → The positions are served with an empty history, never an inexact one, and SKR_HISTORY is logged.
+- The owner's transactions cannot be read, or the node lists one it cannot serve yet. → The positions are served with an empty history, never an inexact one, with historyAvailable false so the wallet can say the history could not be read, and SKR_HISTORY is logged.
 - The SKR price or SKR logo cannot be read. → The answer is served with usdPrice or logo null; the price miss is logged as STAKING_PRICE and the logo miss as CATALOG_LOGO.
 - The request's time budget is spent, the shared rate limit is exhausted, or the circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 
