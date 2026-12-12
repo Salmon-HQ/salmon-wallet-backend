@@ -481,6 +481,18 @@ paths:
           schema:
             type: string
           description: Cursor — signature to paginate before
+        - name: includeSpam
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+          description: |
+            Left out by default: a transfer the address received without
+            signing whose every leg is a token the catalogue does not tag
+            `verified`, or an NFT outside a verified collection (an NFT whose
+            metadata did not load stays). `true` returns them. On the
+            enriched path only.
       responses:
         '200':
           description: Array of enriched transaction resources

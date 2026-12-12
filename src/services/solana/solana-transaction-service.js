@@ -86,18 +86,23 @@ const VERIFIED_TAG = 'verified';
 /**
  * Activity hides what the balance hides: an incoming transfer of tokens the
  * catalog does not rank as verified (airdrop spam, dust that baits the user
- * into a link). Never anything the user signed, never native SOL, never an
- * NFT. `includeSpam=true` shows everything; `meta.hidden` counts the rest.
+ * into a link), or of an NFT outside a verified collection, whose name and
+ * image are whatever its sender wrote. An NFT whose metadata did not load
+ * stays: absence of evidence is not evidence of spam. Never anything the user
+ * signed, never native SOL. `includeSpam=true` shows everything;
+ * `meta.hidden` counts the rest.
  */
-const isSpamReceive = (item, address, tokenLookup) =>
+const isUnverifiedLeg = (leg, tokenLookup, nftMetadataByMint) =>
+  leg.isNft
+    ? nftMetadataByMint.get(leg.contract)?.verifiedCollection === false
+    : !(tokenLookup.get(leg.contract)?.tags || []).includes(VERIFIED_TAG);
+
+const isSpamReceive = (item, address, tokenLookup, nftMetadataByMint) =>
   item.type === RECEIVE &&
   item.feePayer !== address &&
   item.inputs.length > 0 &&
   item.inputs.every(
-    (leg) =>
-      leg.contract !== SOL_ADDRESS &&
-      !leg.isNft &&
-      !(tokenLookup.get(leg.contract)?.tags || []).includes(VERIFIED_TAG)
+    (leg) => leg.contract !== SOL_ADDRESS && isUnverifiedLeg(leg, tokenLookup, nftMetadataByMint)
   );
 
 const wantsSpam = (value) => value === true || String(value).toLowerCase() === 'true';
@@ -185,7 +190,7 @@ const getEnhancedHistory = async (address, filters, locals, environment) => {
   const visible = (
     wantsSpam(filters.includeSpam)
       ? data
-      : data.filter((item) => !isSpamReceive(item, address, tokenLookup))
+      : data.filter((item) => !isSpamReceive(item, address, tokenLookup, nftMetadataByMint))
   ).filter((item) => !isHousekeeping(item));
 
   return {
