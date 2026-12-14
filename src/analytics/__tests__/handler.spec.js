@@ -75,6 +75,24 @@ describe('analytics ingest handler', () => {
     expect(records[1].ts).toBe(moment);
   });
 
+  // A session id shared with events dated to the hour would place the
+  // transaction inside that session's hours, undoing the day-only date.
+  it('leaves the session id out of an event that follows an on-chain transaction', async () => {
+    await handler(
+      apiEvent({
+        context: { installId: 'abc', sessionId: 'session-1', platform: 'extension' },
+        events: [
+          { event: 'send_completed', props: { chain: 'solana', success: true } },
+          { event: 'app_opened' },
+        ],
+      })
+    );
+
+    expect(records[0]).not.toHaveProperty('session_id');
+    expect(records[0].install_id).toBe('abc');
+    expect(records[1].session_id).toBe('session-1');
+  });
+
   it.each([
     ['plain semver', '1.0.2', '1.0.2'],
     ['a prerelease', '0.10.0-beta.1', '0.10.0-beta.1'],
