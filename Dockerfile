@@ -3,7 +3,7 @@
 # 2026-04-30). serverless-offline 14 needs >= 20.19 for ERR_REQUIRE_ESM.
 # Pinned by digest (OpenSSF Scorecard Pinned-Dependencies). Refresh with:
 #   docker buildx imagetools inspect node:<tag> | grep Digest
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS base
 WORKDIR /app
 
 # Stage 2: Dependencies
