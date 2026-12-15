@@ -165,6 +165,10 @@ exports.handler = async (event) => {
   // response honest: a client that sent 150 events used to be told 100 were
   // accepted and 0 rejected, so the 50 lost ones were invisible on both sides.
   let rejected = Math.max(payload.events.length - MAX_EVENTS_PER_BATCH, 0);
+  // The session id is shared with events dated to the hour, so a transaction
+  // event carrying it could be placed inside those hours.
+  const withoutSession = { ...context };
+  delete withoutSession.session_id;
   for (const raw of payload.events.slice(0, MAX_EVENTS_PER_BATCH)) {
     const validated =
       raw && typeof raw === 'object' ? safeValidateEvent(raw.event, raw.props) : null;
@@ -180,7 +184,7 @@ exports.handler = async (event) => {
       ts: dayOnly ? dayStart(ts) : ts,
       received_at: dayOnly ? dayStart(receivedAt) : receivedAt,
       dt,
-      ...context,
+      ...(dayOnly ? withoutSession : context),
     });
   }
 
