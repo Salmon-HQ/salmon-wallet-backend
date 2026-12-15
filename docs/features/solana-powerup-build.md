@@ -63,7 +63,7 @@ flowchart TD
 | Limit expiry | The answer says the transaction expires 60 seconds after it was built. | reviewer |
 | Limit firewall | In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml). | reviewer |
 | Transaction | registry entry the one the request's {id} names | check |
-| Fee payer | The wallet named by publicKey; the transaction carries a compute-unit price, the 75th percentile of recent fees on the accounts it writes clamped to a fixed range, or the value POWERUP_PRIORITY_FEE_MICROLAMPORTS pins. | reviewer |
+| Fee payer | The wallet named by publicKey; the transaction carries a compute-unit price, the 75th percentile of recent fees on the accounts it writes clamped to a fixed range, or the value POWERUP_PRIORITY_FEE_MICROLAMPORTS pins, used as given. | reviewer |
 | Signing | The backend never signs. The transaction is compiled with the wallet as payer and no signature, and a build that needs any other signer is refused. | reviewer |
 | Uses | none | check |
 | Simulation | Every build is simulated on the network before it is returned, and the compute-unit limit comes from the simulation plus a margin; a rejected simulation is refused, never returned. | reviewer |

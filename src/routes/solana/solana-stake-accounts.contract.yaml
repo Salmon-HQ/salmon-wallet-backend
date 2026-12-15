@@ -29,7 +29,7 @@ outsideSystems:
       - COINGECKO_API_URL
       - COINGECKO_API_KEY
 cache:
-  what: Each stake account's reward for a completed epoch, by stake account and epoch (an epoch with no reward is kept as none), and each validator's published name and icon by vote account for one day. The list of stake accounts itself is read fresh on every request.
+  what: Each stake account's reward for a completed epoch, by stake account and epoch (an epoch with no reward is kept as none) for 30 days, and each validator's published name and icon by vote account for one day. The list of stake accounts itself is read fresh on every request.
   where: The stage's Redis database, shared by every instance.
   ttlSeconds: 2592000
   file: src/infrastructure/cache/cache-helper.js

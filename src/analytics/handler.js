@@ -49,8 +49,7 @@ function respond(statusCode, body) {
   return { statusCode, headers: CORS_HEADERS, body: JSON.stringify(body) };
 }
 
-// The wallet's ids are UUIDs, or `<time36>-<random36>` where crypto.randomUUID
-// is missing (some React Native runtimes).
+// The wallet's ids are random v4 UUIDs.
 const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 /** Returns the id when it is a plausible wallet id, '' otherwise. */
