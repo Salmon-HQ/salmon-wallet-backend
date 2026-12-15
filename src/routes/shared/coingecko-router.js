@@ -4,11 +4,11 @@
  * CoinGecko market-data surface, mounted at `/v1` (see `src/index.js`).
  *
  * Endpoints:
- *   - GET /exchange-rates        — BTC-denominated exchange rates (cached 900s).
+ *   - GET /exchange-rates        — exchange rates with the US dollar as base (cached 900s).
  *   - GET /chart/:coinId         — market chart data (cached 300s).
  *   - GET /chart/:platform/contract/:address — market chart by mint (cached 300s).
- *   - GET /coin/:coinId          — coin detail (cached 300s).
- *   - GET /coin/:platform/contract/:address — coin detail by mint (cached 300s).
+ *   - GET /coin/:coinId          — coin detail (cached 600s).
+ *   - GET /coin/:platform/contract/:address — coin detail by mint (cached 600s).
  *
  * Chain-agnostic; no network-resolution middleware applied.
  */

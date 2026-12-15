@@ -46,7 +46,7 @@ flowchart TD
 | Resource | `src/resources/solana/solana-stake-account-resource.js` | check |
 | Provider choice | The address goes to the network's RPC endpoint, Triton on mainnet (and on devnet when TRITON_RPC_URL_DEVNET is set), the public Solana cluster otherwise; every one of these reads is counted against the triton profile, whichever endpoint answers. The SOL price comes from CoinGecko, which receives the wrapped SOL mint and never the address. | reviewer |
 | Cache file | `src/infrastructure/cache/cache-helper.js` | check |
-| Cache | Each stake account's reward for a completed epoch, by stake account and epoch (an epoch with no reward is kept as none), and each validator's published name and icon by vote account for one day. The list of stake accounts itself is read fresh on every request. The stage's Redis database, shared by every instance. 2592000 s. | reviewer |
+| Cache | Each stake account's reward for a completed epoch, by stake account and epoch (an epoch with no reward is kept as none) for 30 days, and each validator's published name and icon by vote account for one day. The list of stake accounts itself is read fresh on every request. The stage's Redis database, shared by every instance. 2592000 s. | reviewer |
 | Rate-limit tier | global | check |
 | Limit firewall | In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml). | reviewer |
 | Transaction | none | check |
