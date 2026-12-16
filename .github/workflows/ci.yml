@@ -66,7 +66,7 @@ jobs:
 
       # Layer direction, outbound calls through providerCall, and routes
       # against docs/openapi.yaml, each with a list of today's exceptions that
-      # only shrinks (scripts/check-architecture.mjs). The check's own fixtures
+      # only shrinks (rules and lists in architecture.yaml). The check's own fixtures
       # run first so it cannot silently stop catching.
       - name: Architecture rules
         run: |

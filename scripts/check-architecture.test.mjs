@@ -1,12 +1,30 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { dump } from 'js-yaml';
 
-import { check, loadBlueprint, summaryLine } from './check-architecture.mjs';
+import {
+  check,
+  freshness,
+  loadBlueprint,
+  renderRules,
+  summaryLine,
+} from './check-architecture.mjs';
 
 const OPENAPI = (paths) =>
   `openapi: 3.0.3\npaths:\n${Object.entries(paths)
@@ -643,4 +661,146 @@ test('a second imports rule and a second text rule report under their own labels
       'console: src/services/log-service.js',
     ]
   );
+});
+
+const PAGE = 'docs/ARCHITECTURE-RULES.md';
+const MISSING = `generated: ${PAGE} is missing.\n  Run npm run generate:architecture and commit the result.`;
+const DIFFERS = `generated: ${PAGE} differs from what architecture.yaml renders.\n  Run npm run generate:architecture and commit the result. Never edit a generated page by hand.`;
+const RESOURCE_REQUIRES_SERVICE = {
+  'src/services/a-service.js': 'module.exports = {};\n',
+  'src/resources/a-resource.js': "require('../services/a-service');\n",
+};
+
+test('the page is the same on every render, with no date and no machine path', () => {
+  const page = renderRules(loadBlueprint(repo()).blueprint);
+  assert.equal(page, renderRules(BLUEPRINT));
+  assert.ok(page.endsWith('\n'));
+  assert.doesNotMatch(page, /\d{4}-\d{2}-\d{2}/);
+  assert.ok(!page.includes(root));
+});
+
+test('the page has its sections in order and answers from the blueprint alone', () => {
+  const page = renderRules(BLUEPRINT);
+  assert.deepEqual(
+    page.split('\n').filter((line) => line.startsWith('#')),
+    [
+      '# Architecture rules',
+      '## Areas',
+      '## Folders outside the areas',
+      '## Rules',
+      '### layers',
+      '### outbound',
+      '### undocumented route',
+      '### documented path with no route',
+    ]
+  );
+  assert.ok(page.includes('architecture.yaml'));
+  assert.ok(page.includes('npm run generate:architecture'));
+  for (const rule of BLUEPRINT.rules) assert.ok(page.includes(rule.statement), rule.id);
+  assert.ok(
+    page.includes('`routes` → `controllers` → `services` → `repositories` / `infrastructure`')
+  );
+  assert.ok(page.includes('Side areas, outside the flow: `resources`, `constants`.'));
+  assert.ok(page.includes('| Area | May not require |'));
+  const resources = page
+    .split('\n')
+    .find((line) => line.startsWith('| `resources` |') && line.includes('`routes`'));
+  assert.ok(resources?.includes('`services`'), 'the resources row bans services');
+});
+
+test('the page counts each exception list and lists its entries', () => {
+  const empty = renderRules(BLUEPRINT);
+  assert.ok(empty.includes('Exceptions (0)'));
+  assert.ok(empty.includes('None.'));
+  const page = renderRules(withRule('layers', { exceptions: ['src/a.js -> src/b.js'] }));
+  assert.ok(page.includes('Exceptions (1)'));
+  assert.ok(
+    page.split('\n').some((line) => line.startsWith('- ') && line.includes('src/a.js -> src/b.js'))
+  );
+});
+
+/** A repo whose page was written from its own blueprint. */
+const pagedRepo = (files = {}, blueprint = BLUEPRINT) => {
+  const dir = repo(files, blueprint);
+  mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  writeFileSync(path.join(dir, PAGE), renderRules(loadBlueprint(dir).blueprint));
+  return dir;
+};
+
+test('freshness: a page written from the blueprint has no finding', () => {
+  const dir = pagedRepo();
+  assert.deepEqual(freshness(dir, loadBlueprint(dir).blueprint), []);
+});
+
+test('freshness: a missing page is a generated finding, and check does not judge it', () => {
+  const dir = pagedRepo();
+  rmSync(path.join(dir, PAGE));
+  assert.deepEqual(freshness(dir, loadBlueprint(dir).blueprint), [MISSING]);
+  assert.deepEqual(check(dir, []), []);
+});
+
+test('freshness: a blueprint changed without regenerating is a generated finding', () => {
+  const dir = pagedRepo();
+  const changed = copy();
+  changed.areas.routes.purpose = 'wires paths';
+  writeFileSync(path.join(dir, 'architecture.yaml'), dump(changed));
+  assert.deepEqual(freshness(dir, loadBlueprint(dir).blueprint), [DIFFERS]);
+});
+
+test('freshness: a hand edit of the page is a generated finding', () => {
+  const dir = pagedRepo();
+  appendFileSync(path.join(dir, PAGE), 'hand edit\n');
+  assert.deepEqual(freshness(dir, loadBlueprint(dir).blueprint), [DIFFERS]);
+});
+
+const SCRIPT = fileURLToPath(new URL('./check-architecture.mjs', import.meta.url));
+const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
+
+/** A copy of the script inside the fixture, so the CLI judges the fixture as its root. */
+const cli = (dir, ...args) => {
+  mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  copyFileSync(SCRIPT, path.join(dir, 'scripts', 'check-architecture.mjs'));
+  symlinkSync(NODE_MODULES, path.join(dir, 'node_modules'));
+  return spawnSync(
+    process.execPath,
+    [path.join(dir, 'scripts', 'check-architecture.mjs'), ...args],
+    {
+      encoding: 'utf8',
+    }
+  );
+};
+const CHAINS = { 'src/constants/blockchains.js': 'module.exports = { BLOCKCHAINS: [] };\n' };
+
+test('CLI --write writes the page even while the code has a finding', () => {
+  const dir = repo({ ...CHAINS, ...RESOURCE_REQUIRES_SERVICE });
+  const { status, stdout } = cli(dir, '--write');
+  assert.equal(status, 0);
+  assert.ok(stdout.includes('architecture: wrote docs/ARCHITECTURE-RULES.md.'));
+  assert.equal(
+    readFileSync(path.join(dir, PAGE), 'utf8'),
+    renderRules(loadBlueprint(dir).blueprint)
+  );
+});
+
+test('CLI --write with a blueprint finding writes nothing', () => {
+  const dir = repo(CHAINS, { ...copy(), version: 2 });
+  const { status, stderr } = cli(dir, '--write');
+  assert.equal(status, 1);
+  assert.ok(stderr.trimEnd().endsWith('architecture: 1 finding(s), nothing written.'), stderr);
+  assert.ok(!existsSync(path.join(dir, PAGE)));
+});
+
+test('CLI with a stale page fails with the generated finding', () => {
+  const dir = pagedRepo(CHAINS);
+  appendFileSync(path.join(dir, PAGE), 'hand edit\n');
+  const { status, stderr } = cli(dir);
+  assert.equal(status, 1);
+  assert.ok(stderr.includes(DIFFERS), stderr);
+});
+
+test('CLI on a clean fixture with its page prints the summary line', () => {
+  const dir = pagedRepo(CHAINS);
+  const { status, stdout } = cli(dir);
+  assert.equal(status, 0);
+  assert.equal(stdout.trim(), summaryLine(BLUEPRINT));
 });

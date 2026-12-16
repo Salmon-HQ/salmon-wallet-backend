@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Judges the code under the roots of `architecture.yaml` against the rules
- * written there, and prints every finding with how to fix it. Once
- * `docs/ARCHITECTURE-RULES.md` exists, it also compares that page with what
- * the blueprint renders; `--write` rewrites the page.
+ * written there, and prints every finding with how to fix it. It also
+ * compares `docs/ARCHITECTURE-RULES.md` with what the blueprint renders;
+ * `--write` rewrites the page.
  *
  * To fix a finding: change the code the way its second line says. Each rule
  * keeps a list of the places that break it today. A list only shrinks: a new
@@ -14,9 +14,17 @@
  * call and one bare call passes. Judge each call site if that ever hides a
  * real one.
  *
- * Usage: node scripts/check-architecture.mjs
+ * Usage: node scripts/check-architecture.mjs [--write]
  */
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -596,14 +604,116 @@ export const summaryLine = ({ rules }) => {
   return `architecture: no new finding (${list} entries left to fix)`;
 };
 
+const PAGE = 'docs/ARCHITECTURE-RULES.md';
+const code = (text) => `\`${text}\``;
+const table = (head, rows) =>
+  [head, head.map(() => '---'), ...rows].map((cells) => `| ${cells.join(' | ')} |`).join('\n');
+const bullets = (items) => items.map((item) => `- ${item}`).join('\n');
+
+/** The blocks a rule adds after its statement and fix, by kind. */
+const KIND_BLOCKS = {
+  imports: (rule, { areas }) => {
+    const names = Object.keys(areas);
+    const inFlow = (rule.flow ?? []).flat();
+    const banned = new Map();
+    for (const { from, to } of bansOf(rule))
+      banned.set(from, new Set([...(banned.get(from) ?? []), ...to]));
+    const side = names.filter(
+      (name) => (rule.bans ?? []).some((ban) => ban.from === name) && !inFlow.includes(name)
+    );
+    return [
+      ...(rule.flow
+        ? [
+            `Flow: ${rule.flow.map((step) => [step].flat().map(code).join(' / ')).join(' → ')}. A step never requires an earlier step and may require any later one.`,
+          ]
+        : []),
+      ...(side.length ? [`Side areas, outside the flow: ${side.map(code).join(', ')}.`] : []),
+      table(
+        ['Area', 'May not require'],
+        names
+          .filter((name) => banned.has(name))
+          .map((name) => [
+            code(name),
+            names
+              .filter((other) => banned.get(name).has(other))
+              .map(code)
+              .join(', '),
+          ])
+      ),
+      'Any other area may be required.',
+    ];
+  },
+  text: ({ match, unless = [] }) => [
+    'A file breaks the rule when it matches any of:',
+    bullets(match.map((item) => code(item.pattern))),
+    ...(unless.length
+      ? ['unless it also matches:', bullets(unless.map((item) => code(item.pattern)))]
+      : []),
+  ],
+  custom: ({ finder }) => [`Found by the script's ${code(finder)} finder.`],
+};
+
+/** The page of the blueprint, from its data alone, so the same blueprint gives the same bytes. */
+export const renderRules = (blueprint) => {
+  const { areas, outside, rules } = blueprint;
+  return `${[
+    '# Architecture rules',
+    `This page is generated from ${code(BLUEPRINT_FILE)} by ${code('npm run generate:architecture')}. Never edit it by hand: ${code('npm run check:architecture')} fails when it differs.`,
+    '## Areas',
+    table(
+      ['Area', 'Folder', 'Purpose'],
+      Object.entries(areas).map(([name, area]) => [code(name), code(area.path), area.purpose])
+    ),
+    'A file belongs to every area whose folder holds it.',
+    '## Folders outside the areas',
+    table(
+      ['Folder', 'Reason'],
+      outside.map((item) => [code(item.path), item.reason])
+    ),
+    `No ${code('imports')} rule applies inside them, and a new folder under a root must join one of the two tables.`,
+    '## Rules',
+    "Each list is checked both ways: a new item fails, and an entry the code no longer has fails until it is deleted. Adding an entry needs the owner's agreement in the pull request.",
+    ...rules.flatMap((rule) => [
+      `### ${rule.label}`,
+      rule.statement,
+      `Fix: ${rule.fix}`,
+      ...KIND_BLOCKS[rule.kind](rule, blueprint),
+      `Exceptions (${rule.exceptions.length}): ${rule.exceptionsNote}`,
+      rule.exceptions.length ? bullets(rule.exceptions.map(code)) : 'None.',
+    ]),
+  ].join('\n\n')}\n`;
+};
+
+export const freshness = (root, blueprint) =>
+  generatedFindings(
+    root,
+    new Map([[PAGE, renderRules(blueprint)]]),
+    'npm run generate:architecture',
+    'architecture.yaml renders'
+  );
+
 // A symlink to this file runs it too.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const write = process.argv.includes('--write');
+  const loaded = loadBlueprint(root);
+  if (loaded.errors.length) {
+    console.error(loaded.errors.join('\n'));
+    console.error(
+      `\narchitecture: ${loaded.errors.length} finding(s)${write ? ', nothing written' : ''}.`
+    );
+    process.exit(1);
+  }
+  if (write) {
+    mkdirSync(path.join(root, path.dirname(PAGE)), { recursive: true });
+    writeFileSync(path.join(root, PAGE), renderRules(loaded.blueprint));
+    console.log(`architecture: wrote ${PAGE}.`);
+    process.exit(0);
+  }
   const { BLOCKCHAINS } = createRequire(import.meta.url)(
     path.join(root, 'src', 'constants', 'blockchains.js')
   );
-  const loaded = loadBlueprint(root);
-  const errors = check(root, BLOCKCHAINS, loaded);
+  const errors = [...check(root, BLOCKCHAINS, loaded), ...freshness(root, loaded.blueprint)];
   if (errors.length) {
     console.error(errors.join('\n'));
     console.error(`\narchitecture: ${errors.length} finding(s).`);
