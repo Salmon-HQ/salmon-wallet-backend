@@ -24,7 +24,7 @@
  *
  * Usage: node scripts/check-architecture.mjs
  */
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,367 @@ export const generatedFindings = (root, rendered, command, source) => {
       );
   }
   return errors;
+};
+
+const BLUEPRINT_FILE = 'architecture.yaml';
+const bad = (field, what, fix) => finding(BLUEPRINT_FILE, field, what, fix);
+const isTextList = (value) => Array.isArray(value) && value.every(isText);
+const inside = (file, folder) => file === folder || file.startsWith(`${folder}/`);
+const isFolder = (root, rel) =>
+  Boolean(statSync(path.join(root, rel), { throwIfNoEntry: false })?.isDirectory());
+
+/** A mapping that lacks a required key or has a key the format does not have. */
+const keyFindings = (value, field, required, optional = [], keyField = () => field) => {
+  if (!isMapping(value))
+    return [bad(field, `is not a mapping of ${required.join(', ')}.`, 'Write it as a mapping.')];
+  return [
+    ...required
+      .filter((key) => !(key in value))
+      .map((key) => bad(keyField(key), `the key ${key} is missing.`, `Add ${key}.`)),
+    ...Object.keys(value)
+      .filter((key) => !required.includes(key) && !optional.includes(key))
+      .map((key) =>
+        bad(
+          keyField(key),
+          `the key ${key} is not part of the format.`,
+          `Remove ${key}, or fix its spelling.`
+        )
+      ),
+  ];
+};
+
+const TOP_KEYS = ['version', 'files', 'areas', 'outside', 'rules'];
+const COMMON_KEYS = ['id', 'kind', 'label', 'statement', 'fix', 'exceptionsNote', 'exceptions'];
+/** Per kind: the keys it adds that are required, then those that are optional. */
+const KIND_KEYS = {
+  imports: [[], ['flow', 'bans']],
+  text: [['match'], ['unless']],
+  custom: [['finder'], []],
+};
+
+const filesShape = (files) => {
+  const errors = keyFindings(
+    files,
+    'files',
+    ['roots', 'extensions', 'skip'],
+    [],
+    (key) => `files.${key}`
+  );
+  if (!isMapping(files)) return errors;
+  for (const key of ['roots', 'extensions']) {
+    if (key in files && !(isTextList(files[key]) && files[key].length))
+      errors.push(bad(`files.${key}`, 'is not a non-empty list of text.', 'List at least one.'));
+  }
+  if (!('skip' in files)) return errors;
+  errors.push(
+    ...keyFindings(
+      files.skip,
+      'files.skip',
+      ['folders', 'endings'],
+      [],
+      (key) => `files.skip.${key}`
+    )
+  );
+  for (const key of ['folders', 'endings']) {
+    if (isMapping(files.skip) && key in files.skip && !isTextList(files.skip[key]))
+      errors.push(
+        bad(`files.skip.${key}`, 'is not a list of text.', 'Write a list, empty if none.')
+      );
+  }
+  return errors;
+};
+
+const areasShape = (areas) => {
+  if (!isMapping(areas))
+    return [bad('areas', 'is not a mapping of names to areas.', 'Write each area under its name.')];
+  const owner = new Map();
+  return Object.entries(areas).flatMap(([name, area]) => {
+    const field = `areas.${name}`;
+    const found = keyFindings(area, field, ['path', 'purpose']);
+    if (found.length) return found;
+    if (!isText(area.path) || !isText(area.purpose))
+      return [bad(field, 'has a path or purpose that is not text.', 'Write both as text.')];
+    if (owner.has(area.path))
+      return [
+        bad(
+          field,
+          `shares its path with areas.${owner.get(area.path)}.`,
+          'Give each area its own folder.'
+        ),
+      ];
+    owner.set(area.path, name);
+    return [];
+  });
+};
+
+const outsideShape = (outside, areas) => {
+  if (!Array.isArray(outside))
+    return [bad('outside', 'is not a list.', 'Write a list of { path, reason }, empty if none.')];
+  const areaPaths = Object.values(areas).map((area) => area?.path);
+  const seen = new Set();
+  return outside.flatMap((item, n) => {
+    const field = `outside[${n}]`;
+    const found = keyFindings(item, field, ['path', 'reason']);
+    if (found.length) return found;
+    if (!isText(item.path) || !isText(item.reason))
+      return [bad(field, 'has a path or reason that is not text.', 'Write both as text.')];
+    if (seen.has(item.path))
+      return [bad(field, `lists ${item.path} a second time.`, 'Delete the repeated entry.')];
+    seen.add(item.path);
+    if (areaPaths.includes(item.path))
+      return [bad(field, `${item.path} is an area.`, 'Delete the entry: the area covers it.')];
+    return [];
+  });
+};
+
+const isArea = (areas, name) => isText(name) && Object.hasOwn(areas, name);
+
+const flowShape = (flow, field, areas) => {
+  if (!Array.isArray(flow) || !flow.length)
+    return [
+      bad(field, 'is not a non-empty list.', 'List the areas in the order a request passes.'),
+    ];
+  const errors = [];
+  const seen = new Set();
+  for (const name of flow.flatMap((step) => (Array.isArray(step) && step.length ? step : [step]))) {
+    if (!isArea(areas, name))
+      errors.push(
+        bad(field, `names ${JSON.stringify(name)}, which is no area.`, 'Use a name under areas.')
+      );
+    else if (seen.has(name))
+      errors.push(bad(field, `names ${name} twice.`, 'Keep each area in one step.'));
+    seen.add(name);
+  }
+  return errors;
+};
+
+const bansShape = (bans, field, areas) => {
+  if (!Array.isArray(bans) || !bans.length)
+    return [bad(field, 'is not a non-empty list.', 'Write at least one ban, or remove bans.')];
+  return bans.flatMap((ban, n) => {
+    const at = `${field}[${n}]`;
+    const found = keyFindings(ban, at, ['from', 'to']);
+    if (found.length) return found;
+    if (!isArea(areas, ban.from))
+      return [
+        bad(
+          at,
+          `bans from ${JSON.stringify(ban.from)}, which is no area.`,
+          'Use a name under areas.'
+        ),
+      ];
+    if (!Array.isArray(ban.to) || !ban.to.length || !ban.to.every((name) => isArea(areas, name)))
+      return [bad(at, 'has a to that is not a non-empty list of areas.', 'Use names under areas.')];
+    if (ban.to.includes(ban.from))
+      return [bad(at, `bans ${ban.from} from requiring itself.`, `Remove ${ban.from} from to.`)];
+    return [];
+  });
+};
+
+const patternShape = (item, field) => {
+  const found = keyFindings(item, field, ['pattern', 'matches', 'doesNotMatch']);
+  if (found.length) return found;
+  if (![item.pattern, item.matches, item.doesNotMatch].every(isText))
+    return [bad(field, 'has a field that is not text.', 'Quote the pattern and both examples.')];
+  let expression;
+  try {
+    expression = new RegExp(item.pattern);
+  } catch (error) {
+    return [bad(field, `does not compile (${error.message}).`, 'Fix the regular expression.')];
+  }
+  if (!expression.test(item.matches))
+    return [bad(field, 'does not match its matches example.', 'Fix the pattern or the example.')];
+  if (expression.test(item.doesNotMatch))
+    return [bad(field, 'matches its doesNotMatch example.', 'Fix the pattern or the example.')];
+  return [];
+};
+
+const patternsShape = (list, field, nonEmpty) => {
+  if (!Array.isArray(list) || (nonEmpty && !list.length))
+    return [
+      bad(
+        field,
+        nonEmpty ? 'is not a non-empty list.' : 'is not a list.',
+        'List patterns, each with pattern, matches and doesNotMatch.'
+      ),
+    ];
+  return list.flatMap((item, n) => patternShape(item, `${field}[${n}]`));
+};
+
+const ruleShape = (rule, n, ids, areas) => {
+  if (!isMapping(rule))
+    return [bad(`rules[${n}]`, 'is not a mapping.', 'Write the rule as a mapping.')];
+  const field = isText(rule.id) ? `rules.${rule.id}` : `rules[${n}]`;
+  if (isText(rule.id)) {
+    if (ids.has(rule.id))
+      return [bad(`rules[${n}]`, `repeats the id ${rule.id}.`, 'Give each rule its own id.')];
+    ids.add(rule.id);
+  }
+  if (!isText(rule.kind) || !Object.hasOwn(KIND_KEYS, rule.kind))
+    return [bad(field, 'has no known kind.', `Use one of ${Object.keys(KIND_KEYS).join(', ')}.`)];
+  const [required, optional] = KIND_KEYS[rule.kind];
+  const errors = keyFindings(rule, field, [...COMMON_KEYS, ...required], optional);
+  if ('id' in rule && !isText(rule.id))
+    errors.push(bad(field, 'has an id that is not text.', 'Write the id as text.'));
+  for (const key of ['label', 'statement', 'fix', 'exceptionsNote']) {
+    if (key in rule && !isText(rule[key]))
+      errors.push(bad(`${field}.${key}`, 'is not text.', 'Write it as text.'));
+  }
+  const { exceptions } = rule;
+  if (
+    'exceptions' in rule &&
+    !(isTextList(exceptions) && new Set(exceptions).size === exceptions.length)
+  )
+    errors.push(
+      bad(
+        `${field}.exceptions`,
+        'is not a list of text with each entry once.',
+        'Write each entry once.'
+      )
+    );
+  if (rule.kind === 'imports') {
+    if (!('flow' in rule) && !('bans' in rule))
+      errors.push(bad(field, 'has neither flow nor bans.', 'Add a flow, a bans list, or both.'));
+    if ('flow' in rule) errors.push(...flowShape(rule.flow, `${field}.flow`, areas));
+    if ('bans' in rule) errors.push(...bansShape(rule.bans, `${field}.bans`, areas));
+  }
+  if (rule.kind === 'text') {
+    if ('match' in rule) errors.push(...patternsShape(rule.match, `${field}.match`, true));
+    if ('unless' in rule) errors.push(...patternsShape(rule.unless, `${field}.unless`, false));
+  }
+  if (
+    rule.kind === 'custom' &&
+    'finder' in rule &&
+    !(isText(rule.finder) && Object.hasOwn(CUSTOM, rule.finder))
+  )
+    errors.push(
+      bad(
+        `${field}.finder`,
+        'is not a finder of the script.',
+        `Use one of ${Object.keys(CUSTOM).join(', ')}.`
+      )
+    );
+  return errors;
+};
+
+/** The validation rows that read only the data, no file system. */
+const blueprintShape = (data) => {
+  if (!isMapping(data))
+    return [bad('file', 'is not a mapping.', `Write the keys ${TOP_KEYS.join(', ')}.`)];
+  const errors = keyFindings(data, 'file', TOP_KEYS, [], (key) => key);
+  if ('version' in data && data.version !== 1)
+    errors.push(
+      bad('version', 'is not 1, the only version this check reads.', 'Write version: 1.')
+    );
+  if ('files' in data) errors.push(...filesShape(data.files));
+  if ('areas' in data) errors.push(...areasShape(data.areas));
+  const areas = isMapping(data.areas) ? data.areas : {};
+  if ('outside' in data) errors.push(...outsideShape(data.outside, areas));
+  if (!('rules' in data)) return errors;
+  if (!Array.isArray(data.rules) || !data.rules.length)
+    return [...errors, bad('rules', 'is not a non-empty list.', 'Write at least one rule.')];
+  const ids = new Set();
+  return [...errors, ...data.rules.flatMap((rule, n) => ruleShape(rule, n, ids, areas))];
+};
+
+/** Repository-relative paths of every file the rules read, sorted. */
+const sourceFiles = (root, { roots, extensions, skip }) => {
+  const out = new Set();
+  const visit = (rel) => {
+    for (const entry of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const child = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!skip.folders.includes(entry.name)) visit(child);
+      } else if (
+        extensions.some((ending) => entry.name.endsWith(ending)) &&
+        !skip.endings.some((ending) => entry.name.endsWith(ending))
+      ) {
+        out.add(child);
+      }
+    }
+  };
+  for (const rel of roots) if (isFolder(root, rel)) visit(rel);
+  return [...out].sort();
+};
+
+/** The validation rows that read folders and the file scope. */
+const blueprintTree = (root, { files, areas, outside }) => {
+  const errors = [];
+  const roots = files.roots.filter((rel) => isFolder(root, rel));
+  for (const rel of files.roots.filter((r) => !roots.includes(r)))
+    errors.push(
+      bad('files.roots', `lists ${rel}, which is not a folder.`, 'Fix the path, or remove it.')
+    );
+  const scope = sourceFiles(root, files);
+  for (const [name, area] of Object.entries(areas)) {
+    if (!isFolder(root, area.path))
+      errors.push(
+        bad(
+          `areas.${name}.path`,
+          `${area.path} is not a folder.`,
+          'Fix the path, or remove the area.'
+        )
+      );
+    else if (!scope.some((file) => inside(file, area.path)))
+      errors.push(
+        bad(
+          `areas.${name}.path`,
+          `${area.path} holds no file the rules read.`,
+          'Point it at a folder of code the rules read.'
+        )
+      );
+  }
+  const areaPaths = Object.values(areas).map((area) => area.path);
+  outside.forEach((item, n) => {
+    const field = `outside[${n}]`;
+    if (!isFolder(root, item.path))
+      errors.push(
+        bad(field, `${item.path} is not a folder.`, 'Delete the entry: its folder is gone.')
+      );
+    else if (!files.roots.includes(path.posix.dirname(item.path)))
+      errors.push(
+        bad(
+          field,
+          `${item.path} is not directly under a root.`,
+          'List only folders directly under a root.'
+        )
+      );
+    else if (areaPaths.some((folder) => inside(item.path, folder)))
+      errors.push(
+        bad(field, `${item.path} is inside an area.`, 'Delete the entry: the area covers it.')
+      );
+  });
+  for (const rel of roots) {
+    if (areaPaths.some((folder) => inside(rel, folder))) continue;
+    for (const entry of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const folder = `${rel}/${entry.name}`;
+      if (
+        entry.isDirectory() &&
+        !files.skip.folders.includes(entry.name) &&
+        !areaPaths.some((area) => inside(folder, area)) &&
+        !outside.some((item) => item.path === folder)
+      )
+        errors.push(
+          bad(
+            'outside',
+            `${folder} is in neither areas nor outside.`,
+            'Add it to outside with the reason it is no area, or make it an area.'
+          )
+        );
+    }
+  }
+  return errors;
+};
+
+export const loadBlueprint = (root, { tree = true } = {}) => {
+  if (!existsSync(path.join(root, BLUEPRINT_FILE)))
+    return { errors: [bad('file', 'is missing.', 'Restore it at the repository root.')] };
+  const { data, error } = readYaml(root, BLUEPRINT_FILE);
+  if (error)
+    return { errors: [bad('file', `is not valid YAML (${error}).`, 'Fix its YAML syntax.')] };
+  const errors = blueprintShape(data);
+  if (!errors.length && tree) errors.push(...blueprintTree(root, data));
+  return { blueprint: data, errors };
 };
 
 const FORBIDDEN = {
@@ -122,11 +483,13 @@ const walk = (dir, out = []) => {
   return out;
 };
 
-export const resolveModule = (from, request) => {
+export const resolveModule = (from, request, extensions) => {
   const base = path.resolve(path.dirname(from), request);
-  return [base, `${base}.js`, path.join(base, 'index.js')].find(
-    (p) => existsSync(p) && p.endsWith('.js')
-  );
+  return [
+    base,
+    ...extensions.map((ext) => `${base}${ext}`),
+    ...extensions.map((ext) => path.join(base, `index${ext}`)),
+  ].find((p) => existsSync(p) && extensions.some((ext) => p.endsWith(ext)));
 };
 
 /** The same list checked both ways: nothing new, nothing stale. */
@@ -159,7 +522,7 @@ export const layerEdges = (root) => {
     for (const match of readFileSync(file, 'utf8').matchAll(
       /require\(\s*['"](\.[^'"]+)['"]\s*\)/g
     )) {
-      const target = resolveModule(file, match[1]);
+      const target = resolveModule(file, match[1], ['.js']);
       if (target && banned.includes(layerOf(target))) edges.add(`${rel(file)} -> ${rel(target)}`);
     }
   }
@@ -194,7 +557,7 @@ const callText = (source, start) => {
 };
 
 /** Every route with the file that declares it and the text of its `router.<method>(…)` call. */
-export const routeTable = (root, chains) => {
+export const routeTable = (root, chains, extensions) => {
   const src = path.join(root, 'src');
   const rel = (file) => path.relative(root, file).split(path.sep).join('/');
   const table = [];
@@ -213,7 +576,7 @@ export const routeTable = (root, chains) => {
     for (const m of source.matchAll(
       /\b(?:router|app)\.use\(\s*['"]([^'"]*)['"]\s*,[^;]*?require\(\s*['"](\.[^'"]+)['"]\s*\)/gs
     )) {
-      const target = resolveModule(file, m[2]);
+      const target = resolveModule(file, m[2], extensions);
       if (target) visit(target, `${prefix}${m[1]}`);
     }
   };
@@ -226,7 +589,7 @@ export const routeTable = (root, chains) => {
 };
 
 export const codeRoutes = (root, chains) =>
-  [...new Set(routeTable(root, chains).map((route) => route.key))].sort();
+  [...new Set(routeTable(root, chains, ['.js']).map((route) => route.key))].sort();
 
 export const documentedRoutes = (root) => {
   const doc = load(readFileSync(path.join(root, 'docs', 'openapi.yaml'), 'utf8'));
@@ -235,6 +598,27 @@ export const documentedRoutes = (root) => {
       METHODS.filter((method) => item[method]).map((method) => routeKey(method, route))
     )
     .sort();
+};
+
+const routesBothWays = (root, chains, { files }) => ({
+  inCode: [...new Set(routeTable(root, chains, files.extensions).map((route) => route.key))].sort(),
+  inDoc: documentedRoutes(root),
+});
+const notIn = (items, others) => {
+  const shapes = others.map(shape);
+  return items.filter((item) => !shapes.includes(shape(item)));
+};
+
+/** The finders a `custom` rule names, each `(root, chains, blueprint)` -> sorted items. */
+const CUSTOM = {
+  undocumentedRoutes: (...args) => {
+    const { inCode, inDoc } = routesBothWays(...args);
+    return notIn(inCode, inDoc);
+  },
+  pathsWithNoRoute: (...args) => {
+    const { inCode, inDoc } = routesBothWays(...args);
+    return notIn(inDoc, inCode);
+  },
 };
 
 export const check = (root, chains, lists = {}) => {
@@ -274,6 +658,14 @@ export const check = (root, chains, lists = {}) => {
       'docs/openapi.yaml describes a path src/routes does not serve. Remove it, or fix the path.'
     ),
   ];
+};
+
+/** Every rule by its label with its exception count, in blueprint order. */
+export const summaryLine = ({ rules }) => {
+  const counts = rules.map((rule) => `${rule.exceptions.length} ${rule.label}`);
+  const list =
+    counts.length > 1 ? `${counts.slice(0, -1).join(', ')} and ${counts.at(-1)}` : counts[0];
+  return `architecture: no new finding (${list} entries left to fix)`;
 };
 
 // A symlink to this file runs it too.

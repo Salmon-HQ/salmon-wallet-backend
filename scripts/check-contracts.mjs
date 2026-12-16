@@ -373,13 +373,15 @@ const identityFindings = (root, loaded, all) => {
   return errors;
 };
 
+const EXTENSIONS = ['.js'];
+
 const list = (value) => (Array.isArray(value) ? value : []);
 
 /** Repository paths of the relative requests a file makes. */
 const resolved = (root, file, requests) =>
   new Set(
     requests
-      .map((request) => resolveModule(path.join(root, file), request))
+      .map((request) => resolveModule(path.join(root, file), request, EXTENSIONS))
       .filter(Boolean)
       .map((target) => path.relative(root, target).split(path.sep).join('/'))
   );
@@ -573,7 +575,7 @@ const repoOf = (root, chains) => {
     );
   }
   repo.routes = [
-    ...routeTable(root, chains).flatMap((route) => expandNetwork(root, route)),
+    ...routeTable(root, chains, EXTENSIONS).flatMap((route) => expandNetwork(root, route)),
     ...servedElsewhere(repo.functions),
   ];
   repo.triggers = [

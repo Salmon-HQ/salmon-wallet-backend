@@ -1,0 +1,151 @@
+# The repository's structural rules. npm run check:architecture judges the
+# code against this file, and docs/ARCHITECTURE-RULES.md is generated from it
+# (npm run generate:architecture). An exception list only shrinks: adding an
+# entry needs the owner's agreement in the pull request.
+version: 1
+
+# The files every rule reads: each file under a root whose name ends with an
+# extension, except inside a skipped folder or with a skipped ending.
+files:
+  roots: [src]
+  extensions: [.js]
+  skip:
+    folders: [__tests__, __mocks__]
+    endings: [.spec.js]
+
+# Named folders the rules talk about. A file belongs to every area whose
+# folder holds it.
+areas:
+  routes:
+    path: src/routes
+    purpose: wires paths and middlewares
+  controllers:
+    path: src/controllers
+    purpose: translates HTTP input/output
+  services:
+    path: src/services
+    purpose: owns business flow and orchestration
+  repositories:
+    path: src/repositories
+    purpose: talks to data sources or external providers
+  infrastructure:
+    path: src/infrastructure
+    purpose: holds the shared technical clients for data sources and external providers
+  resources:
+    path: src/resources
+    purpose: shapes public API payloads
+  constants:
+    path: src/constants
+    purpose: holds shared static data
+
+# Every other folder directly under a root, with the reason it is no area.
+# The check fails on a folder that is in neither list, and on an entry here
+# whose folder is gone.
+outside:
+  - path: src/analytics
+    reason: the analytics ingest, a Lambda function of its own beside the API
+  - path: src/availability
+    reason: decides per request where a capability is offered; used by middlewares and controllers
+  - path: src/jobs
+    reason: scheduled functions, entry points of their own beside the API
+  - path: src/middlewares
+    reason: run before controllers on the routes that mount them
+  - path: src/network-capabilities
+    reason: one configuration file per stage, read by a service
+  - path: src/utils
+    reason: small helpers several folders use
+
+rules:
+  - id: layers
+    kind: imports
+    label: layers
+    statement: A file never requires a layer above its own, a resource or a constant never requires the flow, and a controller reaches data sources through a service.
+    fix: A file never requires a layer above its own. Move the logic down, or pass the value in from the caller.
+    # The order a request passes through. A step never requires an earlier
+    # step, and may require any later one; areas listed together are side by
+    # side and may require each other.
+    flow: [routes, controllers, services, [repositories, infrastructure]]
+    # Bans beyond the flow: a file in `from` never requires a file in `to`.
+    bans:
+      - from: controllers
+        to: [repositories, infrastructure]
+      - from: resources
+        to: [routes, controllers, services, repositories, infrastructure]
+      - from: constants
+        to: [routes, controllers, services, repositories, infrastructure, resources]
+    exceptionsNote: Requires that break the rule today.
+    exceptions:
+      - src/constants/networks.js -> src/infrastructure/triton-client.js
+      - src/controllers/shared/info-controller.js -> src/repositories/data-source.js
+      - src/controllers/solana/solana-account-controller.js -> src/infrastructure/cache/transaction-history-cache.js
+      - src/controllers/solana/solana-skr-controller.js -> src/infrastructure/cache/cache-helper.js
+      - src/repositories/solana/nft-metadata-repository.js -> src/services/shared/dapp-url-guard.js
+      - src/repositories/solana/solana-nft-repository.js -> src/services/solana/providers/index.js
+      - src/resources/bitcoin/bitcoin-transaction-resource.js -> src/services/shared/trustwallet-service.js
+      - src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js
+      - src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js
+      - src/resources/solana/helius-transaction-resource.js -> src/services/solana/nft-image-override-service.js
+      - src/resources/solana/solana-nft-resource.js -> src/services/solana/nft-image-override-service.js
+      - src/resources/solana/solana-nft-resource.js -> src/services/solana/nft-spam-detector.js
+      - src/resources/solana/solana-swap-build-resource.js -> src/services/shared/coingecko-service.js
+      - src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js
+      - src/resources/solana/solana-transaction-resource.js -> src/services/solana/nft-image-override-service.js
+
+  - id: outbound
+    kind: text
+    label: outbound
+    statement: A file that opens a network client (axios, fetch, a Solana Connection, Umi) also goes through `providerCall` or `createBudgetedConnection`, which carry the budget, the breaker, the rate limit and the metrics.
+    fix: This file opens a network client outside providerCall. Wrap the call in providerCall (src/infrastructure/providers/provider-client.js) with a profile from profiles.js.
+    # A file breaks the rule when its text matches any pattern under `match`
+    # and none under `unless`. Each pattern carries one text it matches and
+    # one it does not, so a pattern that silently matches nothing fails.
+    match:
+      - pattern: require\(\s*['"]axios['"]\s*\)
+        matches: const http = require('axios');
+        doesNotMatch: const retry = require('axios-retry');
+      - pattern: \bnew Connection\(
+        matches: const connection = new Connection(url);
+        doesNotMatch: const pool = new ConnectionPool(url);
+      - pattern: \bcreateUmi\(
+        matches: const umi = createUmi(url);
+        doesNotMatch: const umi = recreateUmi(url);
+      - pattern: \bfetch\(
+        matches: const response = await fetch(url);
+        doesNotMatch: prefetch(url);
+    unless:
+      - pattern: \bproviderCall\(
+        matches: providerCall('rates', () => http.get(url));
+        doesNotMatch: const call = providerCalls[name];
+      - pattern: \bcreateBudgetedConnection\(
+        matches: const connection = createBudgetedConnection(url);
+        doesNotMatch: const connection = createConnection(url);
+    exceptionsNote: Files that open a network client outside providerCall today.
+    exceptions:
+      - src/analytics/sink.js
+      - src/jobs/handler.js
+      - src/repositories/solana/nft-metadata-repository.js
+      - src/services/shared/scam-service.js
+      - src/services/shared/trustwallet-service.js
+      - src/services/solana/burn-service.js
+      - src/services/solana/nft-transfer-service.js
+
+  # The two route rules compare src/routes with docs/openapi.yaml; their
+  # finders are written in the script.
+  - id: undocumentedRoutes
+    kind: custom
+    label: undocumented route
+    statement: Every route in `src/routes` is a path in `docs/openapi.yaml`.
+    fix: 'Add the path to docs/openapi.yaml: it is the public description the website publishes.'
+    finder: undocumentedRoutes
+    exceptionsNote: Routes with no path in docs/openapi.yaml yet.
+    exceptions: []
+
+  - id: pathsWithNoRoute
+    kind: custom
+    label: documented path with no route
+    statement: Every path in `docs/openapi.yaml` is a route in `src/routes`.
+    fix: docs/openapi.yaml describes a path src/routes does not serve. Remove it, or fix the path.
+    finder: pathsWithNoRoute
+    exceptionsNote: Paths in docs/openapi.yaml served by another Lambda function (the analytics ingest, `src/analytics/handler.js`), which `src/routes` does not mount.
+    exceptions:
+      - POST /v1/events
