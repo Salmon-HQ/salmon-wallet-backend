@@ -31,6 +31,34 @@ import { fileURLToPath } from 'node:url';
 
 import { load } from 'js-yaml';
 
+export const finding = (id, field, what, fix) => `${id} ${field}: ${what}\n  ${fix}`;
+export const isMapping = (value) =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+export const isText = (value) => typeof value === 'string';
+
+export const readYaml = (root, file) => {
+  try {
+    return { data: load(readFileSync(path.join(root, file), 'utf8')) };
+  } catch (error) {
+    return { error: error.message.split('\n')[0] };
+  }
+};
+
+/** `rendered` maps a repository-relative file to the text it must hold. */
+export const generatedFindings = (root, rendered, command, source) => {
+  const regenerate = `Run ${command} and commit the result.`;
+  const errors = [];
+  for (const [file, text] of rendered) {
+    const full = path.join(root, file);
+    if (!existsSync(full)) errors.push(`generated: ${file} is missing.\n  ${regenerate}`);
+    else if (readFileSync(full, 'utf8') !== text)
+      errors.push(
+        `generated: ${file} differs from what ${source}.\n  ${regenerate} Never edit a generated page by hand.`
+      );
+  }
+  return errors;
+};
+
 const FORBIDDEN = {
   resources: ['services', 'repositories', 'infrastructure', 'controllers', 'routes'],
   constants: ['resources', 'services', 'repositories', 'infrastructure', 'controllers', 'routes'],

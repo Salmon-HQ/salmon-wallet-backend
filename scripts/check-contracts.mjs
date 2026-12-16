@@ -46,7 +46,12 @@ import {
 
 import {
   documentedRoutes,
+  finding,
+  generatedFindings as sharedGeneratedFindings,
+  isMapping,
+  isText,
   opensBareClient,
+  readYaml,
   resolveModule,
   againstList,
   routeTable,
@@ -109,8 +114,6 @@ const requireFrom = createRequire(import.meta.url);
 const ORDER_FIX =
   'List the files in the order a request passes through them; each one requires the next.';
 
-const finding = (id, field, what, fix) => `${id} ${field}: ${what}\n  ${fix}`;
-
 /** FR-003: an address (a scheme, a host with a path or a query value, credentials before a host), or a token-shaped run of 20+ with a digit. */
 const looksSecret = (text) =>
   text.includes('://') ||
@@ -127,8 +130,6 @@ const stripComments = (source) =>
   source.replace(STRING_OR_COMMENT, (text) => (/^['"`]/.test(text) ? text : ' '));
 const readSource = (root, file) => stripComments(readFileSync(path.join(root, file), 'utf8'));
 
-const isMapping = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-const isText = (value) => typeof value === 'string';
 /** R09: each type a contract value can have, and how a finding names it. */
 const TYPES = {
   text: [isText, 'a string'],
@@ -219,11 +220,8 @@ export const loadContracts = (root) =>
     .filter((file) => file.endsWith(SUFFIX))
     .sort()
     .map((file) => {
-      try {
-        return { path: file, contract: load(readFileSync(path.join(root, file), 'utf8')) };
-      } catch (error) {
-        return { path: file, error: error.message.split('\n')[0] };
-      }
+      const { data, error } = readYaml(root, file);
+      return error ? { path: file, error } : { path: file, contract: data };
     });
 
 /** Step 1: a contract that is not a mapping with exactly the known keys is not judged further. */
@@ -1767,16 +1765,12 @@ const featureFiles = (root) => {
 
 /** Step 10: the committed pages equal what the contracts render (FR-010). */
 const generatedFindings = (root, rendered) => {
-  const regenerate = 'Run npm run generate:contracts and commit the result.';
-  const errors = [];
-  for (const [file, text] of rendered) {
-    const full = path.join(root, file);
-    if (!existsSync(full)) errors.push(`generated: ${file} is missing.\n  ${regenerate}`);
-    else if (readFileSync(full, 'utf8') !== text)
-      errors.push(
-        `generated: ${file} differs from what the contracts and the code render.\n  ${regenerate} Never edit a generated page by hand.`
-      );
-  }
+  const errors = sharedGeneratedFindings(
+    root,
+    rendered,
+    'npm run generate:contracts',
+    'the contracts and the code render'
+  );
   for (const file of featureFiles(root).filter((f) => !rendered.has(f)))
     errors.push(
       `generated: ${file} has no contract behind it.\n  Run npm run generate:contracts, which deletes it.`
