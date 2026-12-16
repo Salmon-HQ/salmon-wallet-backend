@@ -519,6 +519,126 @@ test('every other row of the validation table gives one finding naming its field
       change: (b) => (outbound(b).match[0].doesNotMatch = outbound(b).match[0].matches),
       field: 'rules.outbound.match[0]',
     },
+    { row: 'match empty', change: (b) => (outbound(b).match = []), field: 'rules.outbound.match' },
+    {
+      row: 'unless not a list',
+      change: (b) => (outbound(b).unless = 'x'),
+      field: 'rules.outbound.unless',
+    },
+    {
+      row: 'an outside path inside an area',
+      change: (b) => {
+        b.areas.all = { path: 'src', purpose: 'x' };
+        b.outside = [{ path: 'src/jobs', reason: 'x' }];
+      },
+      field: 'outside[0]',
+    },
+    {
+      row: 'an extension that does not start with .',
+      change: (b) => (b.files.extensions = ['js']),
+      field: 'files.extensions[0]',
+    },
+    {
+      row: 'an extension that holds a /',
+      change: (b) => (b.files.extensions = ['.j/s']),
+      field: 'files.extensions[0]',
+    },
+    {
+      row: 'a skipped ending that does not start with .',
+      change: (b) => (b.files.skip.endings = ['spec.js']),
+      field: 'files.skip.endings[0]',
+    },
+    {
+      row: 'a skipped folder that holds a /',
+      change: (b) => (b.files.skip.folders = ['a/b']),
+      field: 'files.skip.folders[0]',
+    },
+    {
+      row: 'a skipped folder that is ..',
+      change: (b) => (b.files.skip.folders = ['..']),
+      field: 'files.skip.folders[0]',
+    },
+    {
+      row: 'an absolute root',
+      change: (b) => (b.files.roots = ['/src']),
+      field: 'files.roots[0]',
+    },
+    {
+      row: 'a root with a .. segment',
+      change: (b) => (b.files.roots = ['../src']),
+      field: 'files.roots[0]',
+    },
+    {
+      row: 'a root with a leading ./',
+      change: (b) => (b.files.roots = ['./src']),
+      field: 'files.roots[0]',
+    },
+    {
+      row: 'a root with a trailing /',
+      change: (b) => (b.files.roots = ['src/']),
+      field: 'files.roots[0]',
+    },
+    {
+      row: 'an area path not in its normalised form',
+      change: (b) => (b.areas.routes.path = 'src//routes'),
+      field: 'areas.routes.path',
+    },
+    {
+      row: 'an outside path with a .. segment',
+      change: (b) => (b.outside = [{ path: 'src/../src/jobs', reason: 'x' }]),
+      field: 'outside[0].path',
+    },
+    { row: 'label empty', change: (b) => (layers(b).label = ''), field: 'rules.layers.label' },
+    {
+      row: 'label repeated',
+      change: (b) => (outbound(b).label = 'layers'),
+      field: 'rules.outbound.label',
+    },
+    {
+      row: 'matches empty',
+      change: (b) => (outbound(b).match[0] = { pattern: '^$', matches: '', doesNotMatch: 'a' }),
+      field: 'rules.outbound.match[0]',
+    },
+    {
+      row: 'doesNotMatch empty',
+      change: (b) => (outbound(b).match[0].doesNotMatch = ''),
+      field: 'rules.outbound.match[0]',
+    },
+    {
+      row: 'purpose with a line break',
+      change: (b) => (b.areas.routes.purpose = 'wires\npaths'),
+      field: 'areas.routes.purpose',
+    },
+    {
+      row: 'reason with a line break',
+      change: (b) => (b.outside = [{ path: 'src/jobs', reason: 'two\nlines' }]),
+      field: 'outside[0].reason',
+    },
+    {
+      row: 'label with a line break',
+      change: (b) => (layers(b).label = 'lay\ners'),
+      field: 'rules.layers.label',
+    },
+    {
+      row: 'statement with a line break',
+      change: (b) => (layers(b).statement = 'one\ntwo'),
+      field: 'rules.layers.statement',
+    },
+    {
+      row: 'fix with a line break',
+      change: (b) => (layers(b).fix = 'one\ntwo'),
+      field: 'rules.layers.fix',
+    },
+    {
+      row: 'exceptionsNote with a line break',
+      change: (b) => (layers(b).exceptionsNote = 'one\ntwo'),
+      field: 'rules.layers.exceptionsNote',
+    },
+    {
+      row: 'an exception entry with a line break',
+      change: (b) => (layers(b).exceptions = ['src/a.js\n-> src/b.js']),
+      field: 'rules.layers.exceptions',
+    },
   ];
   for (const { row, change, field } of cases) {
     const blueprint = copy();
@@ -687,6 +807,7 @@ test('the page has its sections in order and answers from the blueprint alone', 
       '# Architecture rules',
       '## Areas',
       '## Folders outside the areas',
+      '## Files the rules read',
       '## Rules',
       '### layers',
       '### outbound',
@@ -706,6 +827,36 @@ test('the page has its sections in order and answers from the blueprint alone', 
     .split('\n')
     .find((line) => line.startsWith('| `resources` |') && line.includes('`routes`'));
   assert.ok(resources?.includes('`services`'), 'the resources row bans services');
+  assert.ok(
+    page.includes(
+      'A step never requires an earlier step, and may require a later one unless the table below bans it.'
+    )
+  );
+  assert.ok(
+    page.includes(
+      'a new folder under a root must join one of the two tables unless its name is listed under skipped folders below.'
+    )
+  );
+  assert.ok(
+    page.includes(
+      '- Roots: `src`\n- Extensions: `.js`\n- Skipped folders: `__tests__`, `__mocks__`\n- Skipped endings: `.spec.js`'
+    )
+  );
+});
+
+test('the page shows an empty file list as none', () => {
+  const blueprint = copy();
+  blueprint.files.skip.endings = [];
+  assert.ok(renderRules(blueprint).includes('- Skipped endings: none'));
+});
+
+test('a | in blueprint text stays inside its table cell', () => {
+  const blueprint = copy();
+  blueprint.areas.routes.purpose = 'wires paths | middlewares';
+  const row = renderRules(blueprint)
+    .split('\n')
+    .find((line) => line.startsWith('| `routes` |'));
+  assert.equal(row, '| `routes` | `src/routes` | wires paths \\| middlewares |');
 });
 
 test('the page counts each exception list and lists its entries', () => {

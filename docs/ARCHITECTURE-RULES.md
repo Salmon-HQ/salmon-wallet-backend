@@ -27,7 +27,16 @@ A file belongs to every area whose folder holds it.
 | `src/network-capabilities` | one configuration file per stage, read by a service |
 | `src/utils` | small helpers several folders use |
 
-No `imports` rule applies inside them, and a new folder under a root must join one of the two tables.
+No `imports` rule applies inside them, and a new folder under a root must join one of the two tables unless its name is listed under skipped folders below.
+
+## Files the rules read
+
+Every rule reads each file under a root whose name ends with an extension, except inside a skipped folder or with a skipped ending.
+
+- Roots: `src`
+- Extensions: `.js`
+- Skipped folders: `__tests__`, `__mocks__`
+- Skipped endings: `.spec.js`
 
 ## Rules
 
@@ -39,7 +48,7 @@ A file never requires a layer above its own, a resource or a constant never requ
 
 Fix: A file never requires a layer above its own. Move the logic down, or pass the value in from the caller.
 
-Flow: `routes` → `controllers` → `services` → `repositories` / `infrastructure`. A step never requires an earlier step and may require any later one.
+Flow: `routes` → `controllers` → `services` → `repositories` / `infrastructure`. A step never requires an earlier step, and may require a later one unless the table below bans it.
 
 Side areas, outside the flow: `resources`, `constants`.
 

@@ -37,21 +37,25 @@ Version 1 holds only the fields this repository uses (FR-003a).
 
 ### Files (`files`)
 
-| Field          | Type                   | Rule                                                                                                                                                            |
-| -------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `roots`        | non-empty list of text | Repository-relative folders walked; each must be a folder.                                                                                                      |
-| `extensions`   | non-empty list of text | A file is read when its name ends with one of these; a relative `require` resolves with them, in order (`<request>`, `<request><ext>`, `<request>/index<ext>`). |
-| `skip.folders` | list of text           | Folder names never entered, at any depth.                                                                                                                       |
-| `skip.endings` | list of text           | A file whose name ends with one of these is not read, even with a matching extension.                                                                           |
+| Field          | Type                   | Rule                                                                                                                                                                                                   |
+| -------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `roots`        | non-empty list of text | Repository-relative folders walked; each must be a folder and a clean path (see below).                                                                                                                |
+| `extensions`   | non-empty list of text | Each starts with `.` and holds no `/`. A file is read when its name ends with one of these; a relative `require` resolves with them, in order (`<request>`, `<request><ext>`, `<request>/index<ext>`). |
+| `skip.folders` | list of text           | Folder names never entered, at any depth; each a single path segment (no `/`, not empty, `.` or `..`).                                                                                                 |
+| `skip.endings` | list of text           | Each starts with `.` and holds no `/`. A file whose name ends with one of these is not read, even with a matching extension.                                                                           |
 
-The same scope applies to every rule.
+The same scope applies to every rule, and the generated page shows it, so a change to what the rules read shows in the page's diff.
+
+A clean path (`files.roots[<n>]`, `areas.<name>.path`, `outside[<n>].path`) is relative (no leading `/`), has no `..` segment, no leading `./`, no trailing `/`, and equals its normalised form (`path.posix.normalize`), because a path the rules compare as text must be written one way only.
+
+Text the page renders on one line (`purpose`, `reason`, `label`, `statement`, `fix`, `exceptionsNote`, each exception entry) holds no line break, because a line break would break the page's table or list.
 
 ### Area (`areas.<name>`)
 
-| Field     | Type | Rule                                                                                        |
-| --------- | ---- | ------------------------------------------------------------------------------------------- |
-| `path`    | text | Repository-relative folder holding at least one file the rules read; no two areas share it. |
-| `purpose` | text | What the area is for, in one phrase; rendered on the page.                                  |
+| Field     | Type | Rule                                                                                              |
+| --------- | ---- | ------------------------------------------------------------------------------------------------- |
+| `path`    | text | Clean repository-relative folder holding at least one file the rules read; no two areas share it. |
+| `purpose` | text | What the area is for, in one phrase; rendered on the page.                                        |
 
 "At least one file the rules read" catches a path that names nothing the check judges: a trailing slash, a leading `./`, a skipped folder, a folder outside every root. A trailing slash also leaves the real folder uncovered, so it gives a second finding (`outside`); the fixture for this row uses a folder whose only file is skipped, which gives exactly one.
 
@@ -59,10 +63,10 @@ Membership: a file belongs to every area whose `path` holds it (the path itself,
 
 ### Outside (each item of `outside`)
 
-| Field    | Type | Rule                                                                                                 |
-| -------- | ---- | ---------------------------------------------------------------------------------------------------- |
-| `path`   | text | A folder directly under a root; must exist; not inside an area (nor equal to one); not listed twice. |
-| `reason` | text | Why the folder is no area, in one line; rendered on the page.                                        |
+| Field    | Type | Rule                                                                                                            |
+| -------- | ---- | --------------------------------------------------------------------------------------------------------------- |
+| `path`   | text | A clean folder path directly under a root; must exist; not inside an area (nor equal to one); not listed twice. |
+| `reason` | text | Why the folder is no area, in one line; rendered on the page.                                                   |
 
 Coverage: a folder directly under a root is covered when it equals or sits inside an area's path, or equals an `outside` path. A root that itself equals or sits inside an area's path is covered whole. A folder whose name is in `files.skip.folders` is exempt, because the rules never read it; files directly under a root need nothing.
 
@@ -70,22 +74,22 @@ Coverage: a folder directly under a root is covered when it equals or sits insid
 
 Common fields, every kind, all required:
 
-| Field            | Type         | Rule                                                                                  |
-| ---------------- | ------------ | ------------------------------------------------------------------------------------- |
-| `id`             | text         | Unique among the rules; names the rule in blueprint findings and on the page.         |
-| `kind`           | text         | `imports`, `text` or `custom`.                                                        |
-| `label`          | text         | The prefix of each finding (`layers:`) and the rule's name in the clean summary line. |
-| `statement`      | text         | The rule in plain language, rendered on the page.                                     |
-| `fix`            | text         | The second line of a new finding.                                                     |
-| `exceptionsNote` | text         | What an entry of the list is, rendered above it.                                      |
-| `exceptions`     | list of text | The frozen list; unique entries; may be empty.                                        |
+| Field            | Type         | Rule                                                                                                                        |
+| ---------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | text         | Unique among the rules; names the rule in blueprint findings and on the page.                                               |
+| `kind`           | text         | `imports`, `text` or `custom`.                                                                                              |
+| `label`          | text         | Non-empty and unique among the rules; the prefix of each finding (`layers:`) and the rule's name in the clean summary line. |
+| `statement`      | text         | The rule in plain language, rendered on the page.                                                                           |
+| `fix`            | text         | The second line of a new finding.                                                                                           |
+| `exceptionsNote` | text         | What an entry of the list is, rendered above it.                                                                            |
+| `exceptions`     | list of text | The frozen list; unique entries; may be empty.                                                                              |
 
 `kind: imports` adds at least one of these two, each non-empty when present:
 
-| Field  | Type                                           | Rule                                                                                                                                                                            |
-| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `flow` | list; each item an area name or a list of them | The request order. Every area of a step may not require any area of an earlier step (derived bans, FR-003b); it may require any later step. Each name is an area, at most once. |
-| `bans` | list of `{ from, to }`                         | Bans beyond the flow: a file with area `from` may not require a file with any area in `to` (a non-empty list of area names, never `from` itself).                               |
+| Field  | Type                                           | Rule                                                                                                                                                                                                          |
+| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flow` | list; each item an area name or a list of them | The request order. Every area of a step may not require any area of an earlier step (derived bans, FR-003b); it may require a later step unless a written ban forbids it. Each name is an area, at most once. |
+| `bans` | list of `{ from, to }`                         | Bans beyond the flow: a file with area `from` may not require a file with any area in `to` (a non-empty list of area names, never `from` itself).                                                             |
 
 A ban applies to a file when any of its areas is `from`; a target is banned when any of its areas is in `to`. Item format: `<file> -> <required file>`, repository-relative with `/`.
 
@@ -111,8 +115,8 @@ A mapping of exactly three strings:
 | Field          | Rule                                                                |
 | -------------- | ------------------------------------------------------------------- |
 | `pattern`      | A JavaScript regular expression; must be a YAML string and compile. |
-| `matches`      | One example text the pattern must match.                            |
-| `doesNotMatch` | One example text the pattern must not match.                        |
+| `matches`      | One non-empty example text the pattern must match.                  |
+| `doesNotMatch` | One non-empty example text the pattern must not match.              |
 
 Each pattern is compiled and tested on its own; a list is tested with `some()`, never joined into one expression.
 
@@ -120,25 +124,29 @@ Each pattern is compiled and tested on its own; a list is tested with `some()`, 
 
 Two levels. **Shape** reads only the data (no file system); a rule whose `kind` is unknown is checked no further, so it gives one finding. **Tree** reads folders and the file scope, and runs only when shape gave no finding. The architecture check runs both; the contract check runs shape only (contracts/cli.md). Every finding is gathered before any code is judged; any finding stops the check there. Message shape: `architecture.yaml <field>: <what>\n  <fix>`, through the shared `finding` helper.
 
-| Level | Case                                                                                                                                      | Field named                              |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| —     | File missing; not valid YAML                                                                                                              | `file`                                   |
-| shape | Not a mapping; top-level key unknown or missing                                                                                           | `file` / the key                         |
-| shape | `version` other than `1`                                                                                                                  | `version`                                |
-| shape | `files` key unknown or missing; `roots` or `extensions` not a non-empty list of text; `skip.folders` or `skip.endings` not a list of text | `files.<field>`                          |
-| shape | Area not a mapping of exactly `path` and `purpose` text; two areas on one path                                                            | `areas.<name>`                           |
-| shape | Outside item not a mapping of exactly `path` and `reason` text; a path listed twice or equal to an area's path                            | `outside[<n>]`                           |
-| shape | `rules` empty; rule not a mapping; `id` duplicated; `kind` unknown; a common or kind field missing; a key the kind does not have          | `rules.<id>` / `rules[<n>]`              |
-| shape | `label`, `statement`, `fix` or `exceptionsNote` not text                                                                                  | `rules.<id>.<field>`                     |
-| shape | `exceptions` not a list of text, or a duplicated entry                                                                                    | `rules.<id>.exceptions`                  |
-| shape | `imports` with neither `flow` nor `bans`; `flow` or `bans` present and empty; a `flow` name not an area or there twice                    | `rules.<id>.flow` / `.bans`              |
-| shape | A ban not a mapping of exactly `from` and `to`; `from` or a `to` entry not an area; `to` empty; `from` inside its own `to`                | `rules.<id>.bans[<n>]`                   |
-| shape | `match` empty; a pattern not a mapping of three strings; does not compile; an example does not hold                                       | `rules.<id>.match[<n>]` / `.unless[<n>]` |
-| shape | `finder` not a finder of the script                                                                                                       | `rules.<id>.finder`                      |
-| tree  | A root that is not a folder                                                                                                               | `files.roots`                            |
-| tree  | An area's `path` not a folder, or holding no file the rules read                                                                          | `areas.<name>.path`                      |
-| tree  | An `outside` path not a folder (a stale entry), not directly under a root, or inside an area                                              | `outside[<n>]`                           |
-| tree  | A folder directly under a root that is not covered                                                                                        | `outside`                                |
+| Level | Case                                                                                                                                                    | Field named                              |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| —     | File missing; not valid YAML                                                                                                                            | `file`                                   |
+| shape | Not a mapping; top-level key unknown or missing                                                                                                         | `file` / the key                         |
+| shape | `version` other than `1`                                                                                                                                | `version`                                |
+| shape | `files` key unknown or missing; `roots` or `extensions` not a non-empty list of text; `skip.folders` or `skip.endings` not a list of text               | `files.<field>`                          |
+| shape | A root not a clean path; an extension or skipped ending that does not start with `.` or holds a `/`; a skipped folder that is not a single path segment | `files.<field>[<n>]`                     |
+| shape | Area not a mapping of exactly `path` and `purpose` text; two areas on one path                                                                          | `areas.<name>`                           |
+| shape | An area's `path` not a clean path; its `purpose` holds a line break                                                                                     | `areas.<name>.path` / `.purpose`         |
+| shape | Outside item not a mapping of exactly `path` and `reason` text; a path listed twice or equal to an area's path                                          | `outside[<n>]`                           |
+| shape | An outside `path` not a clean path; its `reason` holds a line break                                                                                     | `outside[<n>].path` / `.reason`          |
+| shape | `rules` empty; rule not a mapping; `id` duplicated; `kind` unknown; a common or kind field missing; a key the kind does not have                        | `rules.<id>` / `rules[<n>]`              |
+| shape | `label`, `statement`, `fix` or `exceptionsNote` not text, or holding a line break; `label` empty or repeated by another rule                            | `rules.<id>.<field>`                     |
+| shape | `exceptions` not a list of text, a duplicated entry, or an entry holding a line break                                                                   | `rules.<id>.exceptions`                  |
+| shape | `imports` with neither `flow` nor `bans`; `flow` or `bans` present and empty; a `flow` name not an area or there twice                                  | `rules.<id>.flow` / `.bans`              |
+| shape | A ban not a mapping of exactly `from` and `to`; `from` or a `to` entry not an area; `to` empty; `from` inside its own `to`                              | `rules.<id>.bans[<n>]`                   |
+| shape | `match` empty; `unless` not a list                                                                                                                      | `rules.<id>.match` / `.unless`           |
+| shape | A pattern not a mapping of three strings; an empty example; does not compile; an example does not hold                                                  | `rules.<id>.match[<n>]` / `.unless[<n>]` |
+| shape | `finder` not a finder of the script                                                                                                                     | `rules.<id>.finder`                      |
+| tree  | A root that is not a folder                                                                                                                             | `files.roots`                            |
+| tree  | An area's `path` not a folder, or holding no file the rules read                                                                                        | `areas.<name>.path`                      |
+| tree  | An `outside` path not a folder (a stale entry), not directly under a root, or inside an area                                                            | `outside[<n>]`                           |
+| tree  | A folder directly under a root that is not covered                                                                                                      | `outside`                                |
 
 The fixture suite has one test per FR-008 case, and each test names the row it exercises.
 
@@ -213,8 +221,8 @@ rules:
     statement: A file never requires a layer above its own, a resource or a constant never requires the flow, and a controller reaches data sources through a service.
     fix: A file never requires a layer above its own. Move the logic down, or pass the value in from the caller.
     # The order a request passes through. A step never requires an earlier
-    # step, and may require any later one; areas listed together are side by
-    # side and may require each other.
+    # step, and may require a later one unless the bans below forbid it; areas
+    # listed together are side by side and may require each other.
     flow: [routes, controllers, services, [repositories, infrastructure]]
     # Bans beyond the flow: a file in `from` never requires a file in `to`.
     bans:
@@ -242,6 +250,7 @@ rules:
       - src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js
       - src/resources/solana/solana-transaction-resource.js -> src/services/solana/nft-image-override-service.js
 
+  # The contract check reads this rule by its id, so keep the id outbound.
   - id: outbound
     kind: text
     label: outbound
@@ -308,10 +317,11 @@ Rendered by `renderRules(blueprint)` from the blueprint alone: no date, no machi
 
 1. `# Architecture rules`, then one sentence: the page is generated from `architecture.yaml` by `npm run generate:architecture`, never edited by hand, and `npm run check:architecture` fails when it differs.
 2. `## Areas`: a table in blueprint order: name, folder (`path`), purpose; then one sentence: a file belongs to every area whose folder holds it.
-3. `## Folders outside the areas`: a table in blueprint order: folder, reason; then one sentence: no `imports` rule applies inside them, and a new folder under a root must join one of the two tables.
-4. `## Rules`: one sentence (each list is checked both ways: a new item fails, and an entry the code no longer has fails until it is deleted; adding an entry needs the owner's agreement in the pull request), then one `### <label>` per rule in blueprint order with:
+3. `## Folders outside the areas`: a table in blueprint order: folder, reason; then one sentence: no `imports` rule applies inside them, and a new folder under a root must join one of the two tables unless its name is listed under skipped folders below.
+4. `## Files the rules read`: one sentence (every rule reads each file under a root whose name ends with an extension, except inside a skipped folder or with a skipped ending), then four bullets: roots, extensions, skipped folders, skipped endings.
+5. `## Rules`: one sentence (each list is checked both ways: a new item fails, and an entry the code no longer has fails until it is deleted; adding an entry needs the owner's agreement in the pull request), then one `### <label>` per rule in blueprint order with:
    - the statement, and "Fix:" with the fix message;
-   - for `imports`: the flow line (`routes` → `controllers` → `services` → `repositories` / `infrastructure`) with "A step never requires an earlier step and may require any later one."; the areas the rule constrains outside the flow (here `resources`, `constants`); a table, one row per area with a ban, of the areas it may not require (derived and written together); then "Any other area may be required.";
+   - for `imports`: the flow line (`routes` → `controllers` → `services` → `repositories` / `infrastructure`) with "A step never requires an earlier step, and may require a later one unless the table below bans it."; the areas the rule constrains outside the flow (here `resources`, `constants`); a table, one row per area with a ban, of the areas it may not require (derived and written together); then "Any other area may be required.";
    - for `text`: the `match` patterns as a bullet list ("matches any of"), then the `unless` ones ("unless it also matches");
    - for `custom`: "Found by the script's `<finder>` finder.";
    - "Exceptions (<count>): <exceptionsNote>", then one bullet per entry in blueprint order, or "None.".
@@ -319,6 +329,8 @@ Rendered by `renderRules(blueprint)` from the blueprint alone: no date, no machi
 Exact markdown, part of the contract because the freshness check compares bytes:
 
 - Tables: `| Area | Folder | Purpose |` (name and folder as code spans), `| Folder | Reason |` (folder as a code span), and for an `imports` rule `| Area | May not require |` (area as a code span, the banned areas as code spans joined with `, `), each with a `| --- |` separator row; rows in blueprint area order, the banned areas in blueprint area order too.
+- The file scope, exactly: `- Roots: <roots>`, `- Extensions: <extensions>`, `- Skipped folders: <folders>`, `- Skipped endings: <endings>`, each list as code spans joined with `, ` in blueprint order, or `none` when empty.
+- A `|` inside a table cell is written `\|`, so blueprint text never adds a column.
 - Area names, folders, file paths, finders, commands and every pattern (its `pattern` string) are code spans; statements, fix messages, reasons, purposes and notes are written as they are in the blueprint.
 - The flow line joins steps with `→` and side-by-side areas with `/`, each area a code span. Side areas are the areas named as a `from` of a written ban and in no flow step, in blueprint area order: "Side areas, outside the flow: `resources`, `constants`."
 - One blank line between blocks, no trailing spaces, the file ends with one newline.

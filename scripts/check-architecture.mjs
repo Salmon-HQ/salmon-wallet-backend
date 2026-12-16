@@ -63,6 +63,21 @@ const BLUEPRINT_FILE = 'architecture.yaml';
 const bad = (field, what, fix) => finding(BLUEPRINT_FILE, field, what, fix);
 const isTextList = (value) => Array.isArray(value) && value.every(isText);
 const inside = (file, folder) => file === folder || file.startsWith(`${folder}/`);
+const oneLine = (value) => isText(value) && !/[\r\n]/.test(value);
+const LINE_BREAK = ['holds a line break.', 'Write it on one line: the page renders it on one.'];
+/** A repository-relative path written one way only: `src/routes`, never `./src/routes/`. */
+const isCleanPath = (value) =>
+  oneLine(value) &&
+  !value.startsWith('/') &&
+  !value.endsWith('/') &&
+  !value.split('/').includes('..') &&
+  path.posix.normalize(value) === value;
+const cleanPathFinding = (field, value) =>
+  bad(
+    field,
+    `${JSON.stringify(value)} is not a clean relative path.`,
+    'Write it from the repository root, with no leading / or ./, no .., no // and no trailing /.'
+  );
 const isFolder = (root, rel) =>
   Boolean(statSync(path.join(root, rel), { throwIfNoEntry: false })?.isDirectory());
 
@@ -95,6 +110,33 @@ const KIND_KEYS = {
   custom: [['finder'], []],
 };
 
+const ENDING = [
+  (value) => oneLine(value) && value.startsWith('.') && !value.includes('/'),
+  'is not an ending that starts with . and holds no /.',
+  'Write it like .js or .spec.js.',
+];
+/** Per list of `files`: the test of one entry, what is wrong, and the fix. */
+const ENTRY = {
+  roots: [isCleanPath],
+  extensions: ENDING,
+  'skip.endings': ENDING,
+  'skip.folders': [
+    (value) => oneLine(value) && !['', '.', '..'].includes(value) && !value.includes('/'),
+    'is not a single folder name.',
+    'Write one folder name, with no /.',
+  ],
+};
+const entryFindings = (list, key) => {
+  const [ok, what, fix] = ENTRY[key];
+  return list.flatMap((value, n) => {
+    const field = `files.${key}[${n}]`;
+    if (ok(value)) return [];
+    return [
+      what ? bad(field, `${JSON.stringify(value)} ${what}`, fix) : cleanPathFinding(field, value),
+    ];
+  });
+};
+
 const filesShape = (files) => {
   const errors = keyFindings(
     files,
@@ -105,8 +147,10 @@ const filesShape = (files) => {
   );
   if (!isMapping(files)) return errors;
   for (const key of ['roots', 'extensions']) {
-    if (key in files && !(isTextList(files[key]) && files[key].length))
+    if (!(key in files)) continue;
+    if (!(isTextList(files[key]) && files[key].length))
       errors.push(bad(`files.${key}`, 'is not a non-empty list of text.', 'List at least one.'));
+    else errors.push(...entryFindings(files[key], key));
   }
   if (!('skip' in files)) return errors;
   errors.push(
@@ -119,10 +163,12 @@ const filesShape = (files) => {
     )
   );
   for (const key of ['folders', 'endings']) {
-    if (isMapping(files.skip) && key in files.skip && !isTextList(files.skip[key]))
+    if (!isMapping(files.skip) || !(key in files.skip)) continue;
+    if (!isTextList(files.skip[key]))
       errors.push(
         bad(`files.skip.${key}`, 'is not a list of text.', 'Write a list, empty if none.')
       );
+    else errors.push(...entryFindings(files.skip[key], `skip.${key}`));
   }
   return errors;
 };
@@ -137,6 +183,8 @@ const areasShape = (areas) => {
     if (found.length) return found;
     if (!isText(area.path) || !isText(area.purpose))
       return [bad(field, 'has a path or purpose that is not text.', 'Write both as text.')];
+    if (!isCleanPath(area.path)) return [cleanPathFinding(`${field}.path`, area.path)];
+    if (!oneLine(area.purpose)) return [bad(`${field}.purpose`, ...LINE_BREAK)];
     if (owner.has(area.path))
       return [
         bad(
@@ -161,6 +209,8 @@ const outsideShape = (outside, areas) => {
     if (found.length) return found;
     if (!isText(item.path) || !isText(item.reason))
       return [bad(field, 'has a path or reason that is not text.', 'Write both as text.')];
+    if (!isCleanPath(item.path)) return [cleanPathFinding(`${field}.path`, item.path)];
+    if (!oneLine(item.reason)) return [bad(`${field}.reason`, ...LINE_BREAK)];
     if (seen.has(item.path))
       return [bad(field, `lists ${item.path} a second time.`, 'Delete the repeated entry.')];
     seen.add(item.path);
@@ -219,6 +269,8 @@ const patternShape = (item, field) => {
   if (found.length) return found;
   if (![item.pattern, item.matches, item.doesNotMatch].every(isText))
     return [bad(field, 'has a field that is not text.', 'Quote the pattern and both examples.')];
+  if (!item.matches || !item.doesNotMatch)
+    return [bad(field, 'has an empty example.', 'Write one text it matches and one it does not.')];
   let expression;
   try {
     expression = new RegExp(item.pattern);
@@ -244,7 +296,7 @@ const patternsShape = (list, field, nonEmpty) => {
   return list.flatMap((item, n) => patternShape(item, `${field}[${n}]`));
 };
 
-const ruleShape = (rule, n, ids, areas) => {
+const ruleShape = (rule, n, { ids, labels }, areas) => {
   if (!isMapping(rule))
     return [bad(`rules[${n}]`, 'is not a mapping.', 'Write the rule as a mapping.')];
   const field = isText(rule.id) ? `rules.${rule.id}` : `rules[${n}]`;
@@ -260,9 +312,18 @@ const ruleShape = (rule, n, ids, areas) => {
   if ('id' in rule && !isText(rule.id))
     errors.push(bad(field, 'has an id that is not text.', 'Write the id as text.'));
   for (const key of ['label', 'statement', 'fix', 'exceptionsNote']) {
-    if (key in rule && !isText(rule[key]))
+    if (!(key in rule)) continue;
+    if (!isText(rule[key]))
       errors.push(bad(`${field}.${key}`, 'is not text.', 'Write it as text.'));
+    else if (!oneLine(rule[key])) errors.push(bad(`${field}.${key}`, ...LINE_BREAK));
   }
+  if (rule.label === '')
+    errors.push(bad(`${field}.label`, 'is empty.', 'Write the prefix its findings print.'));
+  else if (isText(rule.label) && labels.has(rule.label))
+    errors.push(
+      bad(`${field}.label`, `repeats the label ${rule.label}.`, 'Give each rule its own label.')
+    );
+  if (isText(rule.label)) labels.add(rule.label);
   const { exceptions } = rule;
   if (
     'exceptions' in rule &&
@@ -275,6 +336,8 @@ const ruleShape = (rule, n, ids, areas) => {
         'Write each entry once.'
       )
     );
+  else if ('exceptions' in rule && !exceptions.every(oneLine))
+    errors.push(bad(`${field}.exceptions`, ...LINE_BREAK));
   if (rule.kind === 'imports') {
     if (!('flow' in rule) && !('bans' in rule))
       errors.push(bad(field, 'has neither flow nor bans.', 'Add a flow, a bans list, or both.'));
@@ -316,8 +379,8 @@ const blueprintShape = (data) => {
   if (!('rules' in data)) return errors;
   if (!Array.isArray(data.rules) || !data.rules.length)
     return [...errors, bad('rules', 'is not a non-empty list.', 'Write at least one rule.')];
-  const ids = new Set();
-  return [...errors, ...data.rules.flatMap((rule, n) => ruleShape(rule, n, ids, areas))];
+  const seen = { ids: new Set(), labels: new Set() };
+  return [...errors, ...data.rules.flatMap((rule, n) => ruleShape(rule, n, seen, areas))];
 };
 
 /** Repository-relative paths of every file the rules read, sorted. */
@@ -567,26 +630,21 @@ const notIn = (items, others) => {
   return items.filter((item) => !shapes.includes(shape(item)));
 };
 
-/** The finders a `custom` rule names, each `(root, chains, blueprint)` -> sorted items. */
+/** The finders a `custom` rule names, each `({ inCode, inDoc })` -> sorted items. */
 const CUSTOM = {
-  undocumentedRoutes: (...args) => {
-    const { inCode, inDoc } = routesBothWays(...args);
-    return notIn(inCode, inDoc);
-  },
-  pathsWithNoRoute: (...args) => {
-    const { inCode, inDoc } = routesBothWays(...args);
-    return notIn(inDoc, inCode);
-  },
+  undocumentedRoutes: ({ inCode, inDoc }) => notIn(inCode, inDoc),
+  pathsWithNoRoute: ({ inCode, inDoc }) => notIn(inDoc, inCode),
 };
 
 export const check = (root, chains, loaded = loadBlueprint(root)) => {
   const { blueprint, errors } = loaded;
   if (errors.length) return errors;
   const files = sourceFiles(root, blueprint.files);
+  let routes;
   return blueprint.rules.flatMap((rule) =>
     againstList(
       rule.kind === 'custom'
-        ? CUSTOM[rule.finder](root, chains, blueprint)
+        ? CUSTOM[rule.finder]((routes ??= routesBothWays(root, chains, blueprint)))
         : FINDERS[rule.kind](root, files, rule, blueprint),
       rule.exceptions,
       rule.label,
@@ -607,7 +665,10 @@ export const summaryLine = ({ rules }) => {
 const PAGE = 'docs/ARCHITECTURE-RULES.md';
 const code = (text) => `\`${text}\``;
 const table = (head, rows) =>
-  [head, head.map(() => '---'), ...rows].map((cells) => `| ${cells.join(' | ')} |`).join('\n');
+  [head, head.map(() => '---'), ...rows]
+    .map((cells) => `| ${cells.map((cell) => cell.replaceAll('|', '\\|')).join(' | ')} |`)
+    .join('\n');
+const codes = (items) => (items.length ? items.map(code).join(', ') : 'none');
 const bullets = (items) => items.map((item) => `- ${item}`).join('\n');
 
 /** The blocks a rule adds after its statement and fix, by kind. */
@@ -624,7 +685,7 @@ const KIND_BLOCKS = {
     return [
       ...(rule.flow
         ? [
-            `Flow: ${rule.flow.map((step) => [step].flat().map(code).join(' / ')).join(' → ')}. A step never requires an earlier step and may require any later one.`,
+            `Flow: ${rule.flow.map((step) => [step].flat().map(code).join(' / ')).join(' → ')}. A step never requires an earlier step, and may require a later one unless the table below bans it.`,
           ]
         : []),
       ...(side.length ? [`Side areas, outside the flow: ${side.map(code).join(', ')}.`] : []),
@@ -655,7 +716,7 @@ const KIND_BLOCKS = {
 
 /** The page of the blueprint, from its data alone, so the same blueprint gives the same bytes. */
 export const renderRules = (blueprint) => {
-  const { areas, outside, rules } = blueprint;
+  const { files, areas, outside, rules } = blueprint;
   return `${[
     '# Architecture rules',
     `This page is generated from ${code(BLUEPRINT_FILE)} by ${code('npm run generate:architecture')}. Never edit it by hand: ${code('npm run check:architecture')} fails when it differs.`,
@@ -670,7 +731,15 @@ export const renderRules = (blueprint) => {
       ['Folder', 'Reason'],
       outside.map((item) => [code(item.path), item.reason])
     ),
-    `No ${code('imports')} rule applies inside them, and a new folder under a root must join one of the two tables.`,
+    `No ${code('imports')} rule applies inside them, and a new folder under a root must join one of the two tables unless its name is listed under skipped folders below.`,
+    '## Files the rules read',
+    'Every rule reads each file under a root whose name ends with an extension, except inside a skipped folder or with a skipped ending.',
+    bullets([
+      `Roots: ${codes(files.roots)}`,
+      `Extensions: ${codes(files.extensions)}`,
+      `Skipped folders: ${codes(files.skip.folders)}`,
+      `Skipped endings: ${codes(files.skip.endings)}`,
+    ]),
     '## Rules',
     "Each list is checked both ways: a new item fails, and an entry the code no longer has fails until it is deleted. Adding an entry needs the owner's agreement in the pull request.",
     ...rules.flatMap((rule) => [

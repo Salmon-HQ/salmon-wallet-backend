@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -1360,6 +1361,33 @@ test('a malformed architecture.yaml stops the contract check', () => {
   assert.throws(() => check(root, [], { uncovered: [] }), {
     message: /^architecture\.yaml version:/,
   });
+});
+
+test('CLI: a malformed architecture.yaml prints its finding with no stack trace and exits 1', () => {
+  const root = repo({
+    'src/constants/blockchains.js': 'module.exports = { BLOCKCHAINS: [] };\n',
+  });
+  write('architecture.yaml', { ...BLUEPRINT, version: 2 });
+  mkdirSync(path.join(root, 'scripts'));
+  for (const script of ['check-contracts.mjs', 'check-architecture.mjs'])
+    copyFileSync(
+      fileURLToPath(new URL(script, import.meta.url)),
+      path.join(root, 'scripts', script)
+    );
+  symlinkSync(
+    fileURLToPath(new URL('../node_modules', import.meta.url)),
+    path.join(root, 'node_modules')
+  );
+  for (const args of [[], ['--write']]) {
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [path.join(root, 'scripts', 'check-contracts.mjs'), ...args],
+      { encoding: 'utf8' }
+    );
+    assert.equal(status, 1, args.join(' '));
+    assert.match(stderr, /^architecture\.yaml version:/, stderr);
+    assert.doesNotMatch(stderr, /^\s+at /m, stderr);
+  }
 });
 
 test('an architecture.yaml with no outbound text rule stops the contract check', () => {

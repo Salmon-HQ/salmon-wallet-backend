@@ -62,8 +62,8 @@ rules:
     statement: A file never requires a layer above its own, a resource or a constant never requires the flow, and a controller reaches data sources through a service.
     fix: A file never requires a layer above its own. Move the logic down, or pass the value in from the caller.
     # The order a request passes through. A step never requires an earlier
-    # step, and may require any later one; areas listed together are side by
-    # side and may require each other.
+    # step, and may require a later one unless the bans below forbid it; areas
+    # listed together are side by side and may require each other.
     flow: [routes, controllers, services, [repositories, infrastructure]]
     # Bans beyond the flow: a file in `from` never requires a file in `to`.
     bans:
@@ -91,6 +91,7 @@ rules:
       - src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js
       - src/resources/solana/solana-transaction-resource.js -> src/services/solana/nft-image-override-service.js
 
+  # The contract check reads this rule by its id, so keep the id outbound.
   - id: outbound
     kind: text
     label: outbound

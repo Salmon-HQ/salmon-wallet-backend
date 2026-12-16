@@ -1800,7 +1800,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === self) {
   const write = process.argv.includes('--write');
   const root = path.resolve(path.dirname(self), '..');
   const { BLOCKCHAINS } = repoRequire(root, 'src/constants/blockchains.js');
-  const result = run(root, BLOCKCHAINS);
+  let result;
+  try {
+    result = run(root, BLOCKCHAINS);
+  } catch (error) {
+    if (!error.message.startsWith('architecture.yaml ')) throw error;
+    console.error(error.message);
+    process.exit(1);
+  }
   const errors = result.errors.filter((error) => !write || !error.startsWith('generated:'));
   if (errors.length) {
     console.error(errors.join('\n'));
