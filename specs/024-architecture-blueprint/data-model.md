@@ -20,13 +20,13 @@ pattern:  { pattern, matches, doesNotMatch }
 
 Version 1 holds only the fields this repository uses (FR-003a).
 
-| Key       | Type                 | Meaning                                                                                  |
-| --------- | -------------------- | ---------------------------------------------------------------------------------------- |
-| `version` | number, `1`          | Format version; the check refuses any other value (FR-002).                              |
-| `files`   | mapping              | The files every rule reads (FR-003).                                                     |
-| `areas`   | mapping, name → area | Named folders the rules talk about; here, the layers (FR-003).                           |
-| `outside` | list of folders      | Every other folder directly under a root, each with why it is no area (FR-008).          |
-| `rules`   | list of rules        | Each with its kind, its printed text, its data and its exception list (FR-003a, FR-004). |
+| Key       | Type                 | Meaning                                                                                                                                     |
+| --------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` | number, `1`          | Format version; the check refuses any other value (FR-002).                                                                                 |
+| `files`   | mapping              | The files every rule reads (FR-003).                                                                                                        |
+| `areas`   | mapping, name → area | Named folders the rules talk about; here, the layers (FR-003). May be empty at shape level (a blueprint with only `text` rules names none). |
+| `outside` | list of folders      | Every other folder directly under a root, each with why it is no area (FR-008).                                                             |
+| `rules`   | list of rules        | Each with its kind, its printed text, its data and its exception list (FR-003a, FR-004).                                                    |
 
 ### Compatibility
 
@@ -53,7 +53,7 @@ The same scope applies to every rule.
 | `path`    | text | Repository-relative folder holding at least one file the rules read; no two areas share it. |
 | `purpose` | text | What the area is for, in one phrase; rendered on the page.                                  |
 
-"At least one file the rules read" catches a path that names nothing the check judges: a trailing slash, a leading `./`, a skipped folder, a folder outside every root.
+"At least one file the rules read" catches a path that names nothing the check judges: a trailing slash, a leading `./`, a skipped folder, a folder outside every root. A trailing slash also leaves the real folder uncovered, so it gives a second finding (`outside`); the fixture for this row uses a folder whose only file is skipped, which gives exactly one.
 
 Membership: a file belongs to every area whose `path` holds it (the path itself, or the path followed by `/`). A nested area therefore adds rules to its files and never removes the parent's. An area's place in the request flow is data of an `imports` rule, not of the area.
 
@@ -118,7 +118,7 @@ Each pattern is compiled and tested on its own; a list is tested with `some()`, 
 
 ### Validation (FR-008)
 
-Two levels. **Shape** reads only the data (no file system). **Tree** reads folders and the file scope, and runs only when shape gave no finding. The architecture check runs both; the contract check runs shape only (contracts/cli.md). Every finding is gathered before any code is judged; any finding stops the check there. Message shape: `architecture.yaml <field>: <what>\n  <fix>`, through the shared `finding` helper.
+Two levels. **Shape** reads only the data (no file system); a rule whose `kind` is unknown is checked no further, so it gives one finding. **Tree** reads folders and the file scope, and runs only when shape gave no finding. The architecture check runs both; the contract check runs shape only (contracts/cli.md). Every finding is gathered before any code is judged; any finding stops the check there. Message shape: `architecture.yaml <field>: <what>\n  <fix>`, through the shared `finding` helper.
 
 | Level | Case                                                                                                                                      | Field named                              |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
@@ -315,6 +315,13 @@ Rendered by `renderRules(blueprint)` from the blueprint alone: no date, no machi
    - for `text`: the `match` patterns as a bullet list ("matches any of"), then the `unless` ones ("unless it also matches");
    - for `custom`: "Found by the script's `<finder>` finder.";
    - "Exceptions (<count>): <exceptionsNote>", then one bullet per entry in blueprint order, or "None.".
+
+Exact markdown, part of the contract because the freshness check compares bytes:
+
+- Tables: `| Area | Folder | Purpose |` (name and folder as code spans), `| Folder | Reason |` (folder as a code span), and for an `imports` rule `| Area | May not require |` (area as a code span, the banned areas as code spans joined with `, `), each with a `| --- |` separator row; rows in blueprint area order, the banned areas in blueprint area order too.
+- Area names, folders, file paths, finders, commands and every pattern (its `pattern` string) are code spans; statements, fix messages, reasons, purposes and notes are written as they are in the blueprint.
+- The flow line joins steps with `→` and side-by-side areas with `/`, each area a code span. Side areas are the areas named as a `from` of a written ban and in no flow step, in blueprint area order: "Side areas, outside the flow: `resources`, `constants`."
+- One blank line between blocks, no trailing spaces, the file ends with one newline.
 
 US2 scenario 3 and SC-007 are answered from the page alone: the `layers` table says `resources` may not require `services`, the heading names `architecture.yaml`, and the exceptions list names the resources that do so today.
 
