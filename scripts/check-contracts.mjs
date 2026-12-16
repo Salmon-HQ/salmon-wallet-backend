@@ -50,12 +50,13 @@ import {
   generatedFindings as sharedGeneratedFindings,
   isMapping,
   isText,
-  opensBareClient,
+  loadBlueprint,
   readYaml,
   resolveModule,
   againstList,
   routeTable,
   shape,
+  textTest,
 } from './check-architecture.mjs';
 
 /**
@@ -565,7 +566,19 @@ const servedElsewhere = (functions) =>
 
 /** The route table, the functions and the documented paths the check reads. */
 const repoOf = (root, chains) => {
-  const repo = { functions: {}, documented: documentedRoutes(root).map(shape), errors: [] };
+  const { blueprint, errors } = loadBlueprint(root, { tree: false });
+  if (errors.length) throw new Error(errors.join('\n'));
+  const rule = blueprint.rules.find((r) => r.id === 'outbound' && r.kind === 'text');
+  if (!rule)
+    throw new Error(
+      'architecture.yaml rules: the contract check needs a rule with id outbound and kind text.\n  It reads the outbound client patterns from it.'
+    );
+  const repo = {
+    opensBareClient: textTest(rule),
+    functions: {},
+    documented: documentedRoutes(root).map(shape),
+    errors: [],
+  };
   try {
     const yml = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
     repo.functions = load(yml, { schema: SERVERLESS_SCHEMA })?.functions ?? {};
@@ -762,9 +775,10 @@ const middlewaresOf = (root, routes, contract) =>
   });
 
 /** What a contract's routes bound the walk with: the handlers (R05) and the middlewares the statements call. */
-const contextOf = (root, routes, contract) => ({
-  handlers: handlersOf(routes, contract),
-  middlewares: middlewaresOf(root, routes, contract),
+const contextOf = (root, repo, contract) => ({
+  handlers: handlersOf(repo.routes, contract),
+  middlewares: middlewaresOf(root, repo.routes, contract),
+  opensBareClient: repo.opensBareClient,
 });
 
 /**
@@ -843,7 +857,7 @@ const systemFindings = (root, contract, byId, names, context) => {
   const bare = new Set();
   for (const file of reached) {
     const source = readSource(root, file);
-    if (opensBareClient(source)) bare.add(file);
+    if (context.opensBareClient(source)) bare.add(file);
     const { profiles, unreadable } = profilesOf(source, names);
     if (unreadable)
       errors.push(
@@ -1325,7 +1339,7 @@ const run = (root, chains, lists = {}) => {
     ...loaded.flatMap(({ contract }) => secretFindings(contract)),
     ...identityFindings(root, loaded, all),
     ...loaded.flatMap(({ path: file, contract }) => {
-      const context = contextOf(root, repo.routes, contract);
+      const context = contextOf(root, repo, contract);
       const systems = systemFindings(root, contract, byId, names, context);
       return [
         ...triggerFindings(repo, file, contract),
@@ -1585,7 +1599,7 @@ const page = (root, file, contract, byId, names, context, routes) => {
     `  ${node(answering)} --> r0`,
   ];
 
-  const bare = reached.filter((f) => opensBareClient(source(f)));
+  const bare = reached.filter((f) => context.opensBareClient(source(f)));
   const declaredBare = new Map(
     list(contract.outsideSystems)
       .filter((system) => system?.profile === 'none')
@@ -1715,7 +1729,7 @@ export const render = (
   for (const { path: file, contract } of [...loaded].sort((a, b) =>
     byText(a.contract.id, b.contract.id)
   )) {
-    const context = contextOf(root, routes, contract);
+    const context = contextOf(root, repo, contract);
     const { text, index, entry } = page(root, file, contract, byId, names, context, routes);
     out.set(`${FEATURES}/${contract.id}.md`, text);
     rows.push(index);
