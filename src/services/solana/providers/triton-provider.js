@@ -349,7 +349,7 @@ const provider = {
    * Token-2022 enumeration deliberately uses the Triton RPC URL rather than
    * `locals.network.config.nodeUrl`, so this leg stays on the same provider as
    * the DAS call above. `nodeUrl` resolves to Triton whenever it is configured
-   * (`constants/networks.js` → `solanaNodeUrl`), but to the public cluster
+   * (`infrastructure/networks.js` → `solanaNodeUrl`), but to the public cluster
    * when it is not, and that split would be invisible here.
    */
   async getNftsByOwner(publicKeyStr, options = {}, locals) {

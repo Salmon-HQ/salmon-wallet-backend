@@ -17,6 +17,10 @@
 - `dapp-url-guard.js` — refuses a URL or a resolved address that is not
   public before the backend fetches it. Here because a service
   (`dapp-service`) and a repository (`nft-metadata-repository`) both use it.
+- `networks.js` — the network catalog as the server uses it: the constant
+  catalog plus, for Solana, the node URL the server calls (Triton when
+  configured). `multinetwork`, the chain mounts in `src/index.js` and the
+  jobs resolve a request's network from here.
 - `log-redaction.js` — keeps provider credentials out of CloudWatch:
   `toSafeError(error)` (message/code/status/method/origin — log this,
   never a caught error object, because an axios error carries the request

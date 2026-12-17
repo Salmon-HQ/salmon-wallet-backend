@@ -6,7 +6,7 @@ const sanctionsRepository = require('../repositories/shared/sanctions-repository
 const { redis } = require('../repositories/data-source');
 const { BASE_ENDPOINT, apiHeaders } = require('../services/shared/coingecko-service');
 const skrStaking = require('../services/solana/skr-staking-service');
-const NETWORKS = require('../constants/networks');
+const NETWORKS = require('../infrastructure/networks');
 const { toSafeError, withoutCredentials } = require('../infrastructure/log-redaction');
 
 // Raise Node's 250ms per-address connect budget before any provider is

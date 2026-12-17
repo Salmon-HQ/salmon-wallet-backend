@@ -13,8 +13,9 @@
   `src/routes/<chain>/index.js`. Asserted by
   `__tests__/blockchains.spec.js`.
 - `networks.js` — public network catalog (id, blockchain, environment,
-  RPC config, explorer URL, icon). Consumed by `multinetwork`,
-  `network-catalog-service`, and the network resource.
+  RPC config, explorer URL, icon), without the node URL the server calls.
+  Consumed by `network-catalog-service`, `network-capabilities-service` and
+  `src/infrastructure/networks.js`, which adds the node URL the server calls.
 - `transaction-types.js` — the canonical 9-bucket type enum.
 - `trustwallet.js` — the Trustwallet assets CDN address and the native
   logo URL built from it. Here because a service and two resources read it.

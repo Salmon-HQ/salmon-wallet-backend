@@ -7,7 +7,7 @@
  *
  * The profile follows the environment the request is for: `triton` where
  * Triton hosts it (`tritonClient.isConfigured`, the same test that picks the
- * URL in `constants/networks.js` and `triton-client.getRpcUrl`), otherwise
+ * URL in `infrastructure/networks.js` and `triton-client.getRpcUrl`), otherwise
  * `solana-public`, the public cluster's own small bucket, so testnet traffic
  * never spends the Triton budget mainnet depends on.
  *
