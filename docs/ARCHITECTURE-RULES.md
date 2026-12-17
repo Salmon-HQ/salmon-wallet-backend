@@ -112,13 +112,14 @@ unless it also matches:
 - `\bproviderCall\(`
 - `\bcreateBudgetedConnection\(`
 
-Exceptions (1): Files that open a network client outside providerCall today.
+Exceptions (0): Files that open a network client outside providerCall today.
 
-- `src/repositories/solana/nft-metadata-repository.js`
+None.
 
-Allowed by design (1): the rule's finder reports these and they stay.
+Allowed by design (2): the rule's finder reports these and they stay.
 
 - `src/analytics/sink.js`: The analytics ingest is a function of its own with no Redis, so a burst of events cannot take capacity from the API; the provider client keeps its breaker and its rate limit in Redis. The call to Google has its own 5 s limit, is best-effort, and the function runs at most 20 at a time.
+- `src/repositories/solana/nft-metadata-repository.js`: Each NFT names its own host, so there is no provider quota to share or to protect, and a page reads up to 100 documents; the provider client would add a Redis command to each. The fetch has its own bounds, 3 s per document, 8 at a time, 8 s per listing, and a failure is remembered for an hour.
 
 ### undocumented route
 
