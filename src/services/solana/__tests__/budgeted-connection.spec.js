@@ -34,6 +34,7 @@ describe('createBudgetedConnection', () => {
 
   afterEach(() => {
     global.fetch = realFetch;
+    jest.useRealTimers();
     if (savedTritonUrl === undefined) delete process.env.TRITON_RPC_URL;
     else process.env.TRITON_RPC_URL = savedTritonUrl;
     jest.clearAllMocks();
@@ -140,9 +141,81 @@ describe('createBudgetedConnection', () => {
     });
     await jest.advanceTimersByTimeAsync(5000);
     await cut;
-    jest.useRealTimers();
 
     expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on Triton, which tries twice', () => {
+    const hangThen = (second) => {
+      let calls = 0;
+      return jest.fn((url, init) => {
+        calls += 1;
+        if (calls > 1) return second(url, init);
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        });
+      });
+    };
+    const mainnet = () => {
+      process.env.TRITON_RPC_URL = 'https://tenant.solana-mainnet.rpcpool.com/token';
+      return createBudgetedConnection('https://rpc.example', {
+        deadline: Date.now() + 100000,
+        network: { environment: 'mainnet' },
+      });
+    };
+
+    it('answers what the second try answers after a first one cut off', async () => {
+      jest.useFakeTimers();
+      global.fetch = hangThen(rpcAnswer(7));
+
+      const slot = expect(mainnet().getSlot()).resolves.toBe(7);
+      await jest.advanceTimersByTimeAsync(31000);
+      await slot;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the failure of the second try as it is, not the cut of the first', async () => {
+      jest.useFakeTimers();
+      global.fetch = hangThen(async () => new global.Response('{}', { status: 400 }));
+
+      const failed = mainnet()
+        .getSlot()
+        .then(
+          () => null,
+          (error) => error
+        );
+      await jest.advanceTimersByTimeAsync(31000);
+      const error = await failed;
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.errorCode).toBeUndefined();
+      expect(error.statusCode).toBeUndefined();
+    });
+  });
+
+  it('keeps a call cut off apart from one that is answered at the same time', async () => {
+    global.fetch = jest.fn((url, init) => {
+      const { id, method } = JSON.parse(init.body);
+      if (method === 'getSlot')
+        return Promise.resolve(
+          new global.Response(JSON.stringify({ jsonrpc: '2.0', id, result: 7 }))
+        );
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    });
+    const connection = createBudgetedConnection('https://rpc.example', testnet(50));
+
+    const [slot, height] = await Promise.allSettled([
+      connection.getSlot(),
+      connection.getBlockHeight(),
+    ]);
+
+    expect(slot).toEqual({ status: 'fulfilled', value: 7 });
+    expect(height.reason).toMatchObject({ errorCode: 'request_budget_exhausted' });
   });
 
   it('keeps the cut through a read web3.js rewraps', async () => {

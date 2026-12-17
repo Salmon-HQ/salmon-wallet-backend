@@ -55,6 +55,13 @@ const unanswered = (profile) => {
   return error;
 };
 
+// The budget ended the call when it had shortened the profile's limit.
+const cutOff = (profile, { timeout }, cause) => {
+  const refusal = timeout < getProfile(profile).timeoutMs ? budgetExhausted() : unanswered(profile);
+  refusal.cause = cause;
+  return refusal;
+};
+
 // web3.js rethrows most failed reads as a new Error holding only the text of
 // the first (`failed to get info about account …`), which turns a 503 refusal
 // of the plumbing into a 500. Each public call runs in its own context: the
@@ -101,10 +108,16 @@ const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
     commitment,
     disableRetryOnRateLimit: true,
     fetch: (input, init) => {
-      let last;
-      const attempt = (limits) => {
-        last = limits;
-        return fetchBuffered(input, init, limits.signal);
+      // The limits of each attempt our own deadline aborted, by the error it
+      // threw: the failure that comes out may be a later attempt's.
+      const aborted = new WeakMap();
+      const attempt = async (limits) => {
+        try {
+          return await fetchBuffered(input, init, limits.signal);
+        } catch (error) {
+          if (limits.signal.aborted && error instanceof Error) aborted.set(error, limits);
+          throw error;
+        }
       };
       return providerCall(profile, attempt, {
         locals,
@@ -114,10 +127,7 @@ const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
         // Named here, after the provider client has counted the failure as
         // the outage it is: a code on it earlier would exempt it from the
         // breaker and from the retry.
-        // The budget ended the call when it had shortened the profile's limit.
-        const cutOff = last?.signal.aborted && !error.errorCode;
-        const byBudget = last?.timeout < getProfile(profile).timeoutMs;
-        const refusal = cutOff ? (byBudget ? budgetExhausted() : unanswered(profile)) : error;
+        const refusal = aborted.has(error) ? cutOff(profile, aborted.get(error), error) : error;
         const call = calls.getStore();
         if (call && refusal.errorCode) call.refusal = refusal;
         throw refusal;
