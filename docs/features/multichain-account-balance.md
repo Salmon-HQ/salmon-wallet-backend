@@ -83,7 +83,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 - The Solana node answers an error for any of the three reads (SOL balance, Token accounts, Token-2022 accounts). → The request is answered 503; the wallet never receives an empty or partial balance. Codes: `upstream_unavailable`.
 - The request's time budget is spent, a provider's shared rate limit is exhausted, or its circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
-- The token descriptions or the token list cannot be read. → The balance is served without names, logos or the spam filter, so every token the address holds is shown rather than hidden.
+- The token descriptions or the token list cannot be read; for the token list that includes a read refused by its rate limit, its open circuit or the spent time budget, which does not answer 503. → The balance is served without names, logos or the spam filter, so every token the address holds is shown rather than hidden.
 - CoinGecko fails to quote a Solana mint whose price is not cached (after its retries), on any network. → The balance is served without USD prices, as for a token CoinGecko does not list, and the miss is logged; the answer does not say that prices are missing.
 - A Token-2022 mint's display settings cannot be read. → That balance is served unscaled and the miss is logged.
 - mempool.space is unreachable, times out, or answers 5xx or 429. → The same read goes to blockstream.info. A 400, 404 or 422 from either host is not retried and reaches the client with the same status; when both hosts fail the request is answered with the last host's failure.

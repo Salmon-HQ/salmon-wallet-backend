@@ -79,7 +79,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The publicKey query parameter is missing or is not a Solana address. → The request is answered 400 before any outside call. Codes: `bad_request`.
 - The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - An NFT's document cannot be fetched within 3 seconds, is larger than 512 KB, or sits on a private network address, or the whole listing's 8-second budget for these fetches is spent. → That NFT is served without the document's fields and marked unresolved, and the spam score skips the checks that need those fields, so a dead link never hides an NFT the user owns.
-- Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached, or its circuit is open after repeated failures. → The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
+- Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached, or the read is refused because its circuit is open after repeated failures, its shared rate limit is exhausted, or the request's time budget is spent. → The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
 
 ## Errors
 

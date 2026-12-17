@@ -64,7 +64,7 @@ onFailure:
       - request_budget_exhausted
       - upstream_rate_limited
       - upstream_unavailable
-  - when: The token descriptions or the token list cannot be read.
+  - when: The token descriptions or the token list cannot be read; for the token list that includes a read refused by its rate limit, its open circuit or the spent time budget, which does not answer 503.
     outcome: The balance is served without names, logos or the spam filter, so every token the address holds is shown rather than hidden.
   - when: CoinGecko fails to quote a Solana mint whose price is not cached (after its retries), on any network.
     outcome: The balance is served without USD prices, as for a token CoinGecko does not list, and the miss is logged; the answer does not say that prices are missing.

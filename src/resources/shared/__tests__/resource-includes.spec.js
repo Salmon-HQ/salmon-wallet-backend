@@ -88,4 +88,20 @@ describe('includeLogo', () => {
 
     expect(resource.logo).toBe('https://l/abc.png');
   });
+
+  it.each(['upstream_unavailable', 'upstream_rate_limited', 'request_budget_exhausted'])(
+    'serves the token without a logo, without throwing, when the token list is refused (%s)',
+    async (errorCode) => {
+      // The logo is decoration. A refusal of the list must not become the balance's answer.
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      trustwalletService.listTokens.mockRejectedValue(
+        Object.assign(new Error('refused'), { statusCode: 503, errorCode })
+      );
+
+      const resource = await run({ type: 'token', blockchain: 'ethereum', address: '0xabc' });
+
+      expect(resource.logo).toBeFalsy();
+      error.mockRestore();
+    }
+  );
 });

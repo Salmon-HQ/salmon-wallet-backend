@@ -64,6 +64,13 @@ describe('the public lists are read through the provider client', () => {
     }
   );
 
+  it('token list: reads without request locals, as its caller does', async () => {
+    http.get.mockResolvedValue({ data: { tokens: [{ address: '0x1' }] } });
+
+    await expect(trustwalletService.listTokens('ethereum')).resolves.toEqual([{ address: '0x1' }]);
+    expect(http.get.mock.calls[0][1].timeout).toBeGreaterThan(0);
+  });
+
   it.each(names)('%s: no call leaves while the breaker is open', async (name) => {
     breaker.check.mockRejectedValue(
       Object.assign(new Error('open'), { statusCode: 503, errorCode: 'upstream_unavailable' })
