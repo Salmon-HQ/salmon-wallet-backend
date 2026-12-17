@@ -21,6 +21,7 @@ flowchart TD
   s1{{"Public Solana cluster"}}
   s2{{"NFT metadata hosts (the address each NFT names for its off-chain document)"}}
   s3{{"Phantom blocklist (GitHub)"}}
+  s4{{"TrustWallet asset CDN (the listing never reads it; the code is reached because the NFT resource requires resource-includes.js, whose includeLogo only the balance calls)"}}
   e0[/"400 bad_request"/]
   e1[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
   r0(["shaped by src/resources/solana/solana-nft-resource.js"])
@@ -30,6 +31,7 @@ flowchart TD
   n3 --> s1
   n5 --> s2
   n2 --> s3
+  n2 --> s4
   n2 -.->|"The publicKey query parameter is missing or is not a Solana address."| e0
   n2 -.->|"The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open."| e1
   n2 --> r0
@@ -69,14 +71,15 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | Triton One | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js` | - |
 | Public Solana cluster | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
 | NFT metadata hosts (the address each NFT names for its off-chain document) | none, `src/repositories/solana/nft-metadata-repository.js` | none | `src/repositories/solana/nft-metadata-repository.js` | - |
-| Phantom blocklist (GitHub) | none, `src/services/shared/scam-service.js` | none | `src/services/shared/scam-service.js` | - |
+| Phantom blocklist (GitHub) | `phantom-blocklist` | none | `src/services/shared/scam-service.js` | - |
+| TrustWallet asset CDN (the listing never reads it; the code is reached because the NFT resource requires resource-includes.js, whose includeLogo only the balance calls) | `trustwallet` | none | `src/services/shared/trustwallet-service.js` | - |
 
 ## On failure
 
 - The publicKey query parameter is missing or is not a Solana address. → The request is answered 400 before any outside call. Codes: `bad_request`.
 - The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - An NFT's document cannot be fetched within 3 seconds, is larger than 512 KB, or sits on a private network address, or the whole listing's 8-second budget for these fetches is spent. → That NFT is served without the document's fields and marked unresolved, and the spam score skips the checks that need those fields, so a dead link never hides an NFT the user owns.
-- Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached. → The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
+- Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached, or the read is refused because its circuit is open after repeated failures, its shared rate limit is exhausted, or the request's time budget is spent. → The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
 
 ## Errors
 
@@ -95,8 +98,6 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
 - `src/repositories/solana/nft-metadata-repository.js`, declared as "NFT metadata hosts (the address each NFT names for its off-chain document)"
-- `src/services/shared/scam-service.js`, declared as "Phantom blocklist (GitHub)"
-- `src/services/shared/trustwallet-service.js`, not called: Reached because the NFT resource requires resource-includes.js; the listing calls only its includeBlacklisted, and the TrustWallet token list is read by includeLogo, which only the balance calls.
 
 ## What the check cannot judge
 

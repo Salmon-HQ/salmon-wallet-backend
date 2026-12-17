@@ -33,12 +33,11 @@ outsideSystems:
     file: src/repositories/solana/nft-metadata-repository.js
     settings: []
   - name: Phantom blocklist (GitHub)
-    profile: none
-    file: src/services/shared/scam-service.js
+    profile: phantom-blocklist
     settings: []
-notCalled:
-  - file: src/services/shared/trustwallet-service.js
-    why: Reached because the NFT resource requires resource-includes.js; the listing calls only its includeBlacklisted, and the TrustWallet token list is read by includeLogo, which only the balance calls.
+  - name: TrustWallet asset CDN (the listing never reads it; the code is reached because the NFT resource requires resource-includes.js, whose includeLogo only the balance calls)
+    profile: trustwallet
+    settings: []
 cache:
   what: Each NFT's off-chain document, by its address, never by owner. A document at a content-addressed location (IPFS on that gateway, an Arweave transaction) is kept 30 days, any other one day, and a failed fetch one hour so a dead link is not retried on every request. The same store keeps Phantom's blocklist for one day. The list of what an owner holds is not cached.
   where: The stage's Redis database, shared by every instance.
@@ -57,7 +56,7 @@ onFailure:
       - upstream_unavailable
   - when: An NFT's document cannot be fetched within 3 seconds, is larger than 512 KB, or sits on a private network address, or the whole listing's 8-second budget for these fetches is spent.
     outcome: That NFT is served without the document's fields and marked unresolved, and the spam score skips the checks that need those fields, so a dead link never hides an NFT the user owns.
-  - when: Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached.
+  - when: Phantom's blocklist cannot be fetched within 5 seconds and no copy is cached, or the read is refused because its circuit is open after repeated failures, its shared rate limit is exhausted, or the request's time budget is spent.
     outcome: The listing is served with no NFT flagged by that list, and the miss is logged; the built-in list of known spam mints still applies.
 errors:
   - status: 400
