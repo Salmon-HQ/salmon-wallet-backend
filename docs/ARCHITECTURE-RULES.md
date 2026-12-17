@@ -112,13 +112,11 @@ unless it also matches:
 - `\bproviderCall\(`
 - `\bcreateBudgetedConnection\(`
 
-Exceptions (5): Files that open a network client outside providerCall today.
+Exceptions (3): Files that open a network client outside providerCall today.
 
 - `src/analytics/sink.js`
 - `src/jobs/handler.js`
 - `src/repositories/solana/nft-metadata-repository.js`
-- `src/services/shared/scam-service.js`
-- `src/services/shared/trustwallet-service.js`
 
 ### undocumented route
 

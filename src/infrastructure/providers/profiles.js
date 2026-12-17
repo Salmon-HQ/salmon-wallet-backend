@@ -76,6 +76,23 @@ const PROFILES = {
     retry: RETRY_NONE,
     breaker: BREAKER_DEFAULT,
   },
+  // Two public lists, each read only when its cache is empty. Neither host
+  // publishes a rate for anonymous reads; 5 per second is far above what the
+  // caches let through and far below anything a public host would refuse.
+  // No retry: the callers go on without the list.
+  'phantom-blocklist': {
+    tier: () => ({ rps: 5, burst: 10 }),
+    timeoutMs: 5000,
+    retry: RETRY_NONE,
+    breaker: BREAKER_DEFAULT,
+  },
+  // 10 s: a chain's token list is one large JSON file.
+  trustwallet: {
+    tier: () => ({ rps: 5, burst: 10 }),
+    timeoutMs: 10000,
+    retry: RETRY_NONE,
+    breaker: BREAKER_DEFAULT,
+  },
   // Jupiter Swap API, Developer plan (10 rps).
   jupiter: {
     tier: () => ({ rps: 10, burst: 10 }),

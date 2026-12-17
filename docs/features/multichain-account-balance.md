@@ -25,6 +25,7 @@ flowchart TD
   s2{{"mempool.space (Esplora)"}}
   s3{{"blockstream.info (Esplora)"}}
   s4{{"TrustWallet asset CDN (token logos, only when the caller asks for include=logo)"}}
+  s5{{"Phantom blocklist on GitHub (the balance never reads it; the code is reached because the balance resource requires resource-includes.js, whose includeBlacklisted only the NFT listing calls)"}}
   e0[/"503 upstream_unavailable"/]
   e1[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
   r0(["shaped by src/resources/shared/account-balance-resource.js"])
@@ -36,6 +37,7 @@ flowchart TD
   n4 --> s2
   n4 --> s3
   n2 --> s4
+  n2 --> s5
   n2 -.->|"The Solana node answers an error for any of the three reads (SOL balance, Token accounts, Token-2022 accounts)."| e0
   n2 -.->|"The request's time budget is spent, a provider's shared rate limit is exhausted, or its circuit is open."| e1
   n2 --> r0
@@ -74,7 +76,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | CoinGecko | `coingecko` | `COINGECKO_API_URL`, `COINGECKO_API_KEY` | `src/services/shared/coingecko-service.js` | - |
 | mempool.space (Esplora) | `mempool` | none | `src/infrastructure/esplora-client.js` | - |
 | blockstream.info (Esplora) | `blockstream` | none | `src/infrastructure/esplora-client.js` | - |
-| TrustWallet asset CDN (token logos, only when the caller asks for include=logo) | none, `src/services/shared/trustwallet-service.js` | none | `src/services/shared/trustwallet-service.js` | - |
+| TrustWallet asset CDN (token logos, only when the caller asks for include=logo) | `trustwallet` | none | `src/services/shared/trustwallet-service.js` | - |
+| Phantom blocklist on GitHub (the balance never reads it; the code is reached because the balance resource requires resource-includes.js, whose includeBlacklisted only the NFT listing calls) | `phantom-blocklist` | none | `src/services/shared/scam-service.js` | - |
 
 ## On failure
 
@@ -99,10 +102,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
-
-- `src/services/shared/scam-service.js`, not called: Reached because the balance resource requires resource-includes.js; the balance calls only its includeLogo, and the scam host list is read by includeBlacklisted, which only the NFT listing calls.
-- `src/services/shared/trustwallet-service.js`, declared as "TrustWallet asset CDN (token logos, only when the caller asks for include=logo)"
+None.
 
 ## What the check cannot judge
 

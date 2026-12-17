@@ -43,12 +43,11 @@ outsideSystems:
     profile: blockstream
     settings: []
   - name: TrustWallet asset CDN (token logos, only when the caller asks for include=logo)
-    profile: none
-    file: src/services/shared/trustwallet-service.js
+    profile: trustwallet
     settings: []
-notCalled:
-  - file: src/services/shared/scam-service.js
-    why: Reached because the balance resource requires resource-includes.js; the balance calls only its includeLogo, and the scam host list is read by includeBlacklisted, which only the NFT listing calls.
+  - name: Phantom blocklist on GitHub (the balance never reads it; the code is reached because the balance resource requires resource-includes.js, whose includeBlacklisted only the NFT listing calls)
+    profile: phantom-blocklist
+    settings: []
 cache:
   what: Each token's description (symbol, name, decimals, logo, token program), per network and mint, never per address. The same store keeps each mint's USD price and its Token-2022 display settings for 5 minutes, the CoinGecko token list for 24 hours, and the BTC price the price job writes.
   where: The stage's Redis database, shared by every instance.

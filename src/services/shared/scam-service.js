@@ -11,6 +11,7 @@
 const http = require('axios');
 const { load } = require('js-yaml');
 const repository = require('../../repositories/shared/scam-repository');
+const { providerCall } = require('../../infrastructure/providers/provider-client');
 const { SOLANA, ETHEREUM } = require('../../constants/blockchains');
 
 const BLACKLIST_URL = {
@@ -61,8 +62,11 @@ const listUrls = async (blockchain, locals) => {
     return cachedUrls;
   }
 
-  // Well under the request's own budget: a hung host must not hold the listing.
-  const { data } = await http.get(blacklistUrl, { timeout: 5000 });
+  const { data } = await providerCall(
+    'phantom-blocklist',
+    ({ timeout, signal }) => http.get(blacklistUrl, { timeout, signal }),
+    { locals, environment: 'global', operationName: 'scam list' }
+  );
   const urls = load(data).map(({ url }) => normalizeHost(url));
 
   await repository.saveUrls(blockchain, urls, locals);

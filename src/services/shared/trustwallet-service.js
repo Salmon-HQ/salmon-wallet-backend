@@ -10,6 +10,7 @@
 
 const http = require('axios');
 const repository = require('../../repositories/shared/trustwallet-repository');
+const { providerCall } = require('../../infrastructure/providers/provider-client');
 
 const { BASE_URL } = require('../../constants/trustwallet');
 
@@ -27,7 +28,12 @@ const listTokens = async (blockchain, locals) => {
     return cachedTokens;
   }
 
-  const { data } = await http.get(`${BASE_URL}/${blockchain}/tokenlist.json`);
+  const { data } = await providerCall(
+    'trustwallet',
+    ({ timeout, signal }) =>
+      http.get(`${BASE_URL}/${blockchain}/tokenlist.json`, { timeout, signal }),
+    { locals, environment: 'global', operationName: 'token list' }
+  );
 
   const { tokens } = data;
 

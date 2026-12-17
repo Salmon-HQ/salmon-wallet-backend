@@ -310,6 +310,7 @@
       ],
       "parties": [
         "CoinGecko",
+        "Phantom blocklist on GitHub (the balance never reads it; the code is reached because the balance resource requires resource-includes.js, whose includeBlacklisted only the NFT listing calls)",
         "Triton One",
         "TrustWallet asset CDN (token logos, only when the caller asks for include=logo)",
         "blockstream.info (Esplora)",
@@ -538,7 +539,8 @@
         "NFT metadata hosts (the address each NFT names for its off-chain document)",
         "Phantom blocklist (GitHub)",
         "Public Solana cluster",
-        "Triton One"
+        "Triton One",
+        "TrustWallet asset CDN (the listing never reads it; the code is reached because the NFT resource requires resource-includes.js, whose includeLogo only the balance calls)"
       ],
       "errors": [
         {
