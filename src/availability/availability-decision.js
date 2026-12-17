@@ -7,10 +7,19 @@
  * stored.
  */
 
+const { SWAP_PROVIDERS } = require('../constants/swap-providers');
 const { rowsFor, REGULATED } = require('./availability-table');
 
-/** Providers that do not screen wallets themselves, so Salmon screens (Jupiter §7.3/§7.4). */
-const SCREENED_BY_SALMON = ['jupiter'];
+/**
+ * Whether Salmon screens the caller's wallet on a row served by `provider`:
+ * always, unless the provider declares that it screens on its side. A row
+ * with no provider has no swap call to screen for.
+ * @param {string|null|undefined} provider
+ * @returns {boolean}
+ */
+const screenedBySalmon = (provider) =>
+  Boolean(provider) &&
+  !(Object.hasOwn(SWAP_PROVIDERS, provider) && SWAP_PROVIDERS[provider].screensWallets === true);
 
 /**
  * @param {object} table - a validated availability table.
@@ -45,4 +54,4 @@ const decide = (table, capability, platform, country) => {
   return provider ? { enabled: true, provider } : { enabled: true };
 };
 
-module.exports = { decide, SCREENED_BY_SALMON };
+module.exports = { decide, screenedBySalmon };

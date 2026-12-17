@@ -54,6 +54,20 @@ These rules apply to Solana service code only.
 - Every Powerup build is instructions → unsigned transaction only (root `AGENTS.md` "Signing boundary"); never accept signed bytes or broadcast.
 - A Powerup build must refuse a compiled message whose top-level instructions (lookup tables resolved) invoke a program outside the registry entry's `programIds` + ComputeBudget (502 `provider_program_mismatch`) — that check is the only thing standing between an adapter bug and a transaction the wallet signs. A declared program is trusted with everything it can CPI into.
 
+## Adding or replacing a swap provider
+
+A swap provider is one adapter behind `swap/solana-swap-build-service.js`; the availability table picks which one serves each country. Do every step; the check named in a step fails until it is done.
+
+1. Catalogue: add the provider to `src/constants/swap-providers.js` under the name the table will use, with `screensWallets`. Write `true` only with the provider's own terms or documentation in hand saying it screens wallets against sanctions lists, and cite it in a comment; otherwise `false`, and Salmon screens every caller. `swap-providers.spec.js` fails without the line.
+2. Profile: add its row to `src/infrastructure/providers/profiles.js` (rate from its plan, timeout, retry, breaker), with the source of the rate in a comment.
+3. Adapter: `swap/<name>-swap-provider.js` exporting `requestSwapInstructions`, `isConfigured`, `PROVIDER` (`id` equal to the catalogue name) and `FEE`, like the two there. Every call goes through `providerCall` with that profile (`check:architecture`, outbound). It returns instructions only; the build service adds the fee, simulates and returns the unsigned transaction.
+4. Register it in `ADAPTERS` in `swap/solana-swap-build-service.js`. Its spec fails while the catalogue and the adapters differ.
+5. Programs and errors: add the provider's on-chain program to `swap/simulation-errors.js` with the error codes it publishes, so a failed simulation tells the user why.
+6. Contract: name the provider, its profile and its credential in `src/routes/solana/solana-swap-build.contract.yaml` (`check:contracts`), and the credential in `docs/DEPLOY.md`.
+7. Table: the provider serves nobody until a row of the availability table names it. Which countries it may serve is a legal decision, the owner's; a restriction the provider's terms impose goes into `availability-table.js` as a validation, the way `JUPITER_PROHIBITED` does, so a table edit cannot break it.
+
+Replacing a provider is steps 1 to 7 for the new one, then moving the table rows, then deleting the old adapter with its catalogue entry, profile, program table and validation in one change.
+
 ## Testing rules
 
 - Put tests in `src/services/solana/__tests__` unless another layer is the real contract under change.

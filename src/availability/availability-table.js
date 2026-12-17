@@ -20,7 +20,9 @@
  * store, is a parameter edit too, never a build.
  */
 
-const PROVIDERS = ['jupiter', '0x'];
+const { SWAP_PROVIDERS } = require('../constants/swap-providers');
+
+const PROVIDERS = Object.keys(SWAP_PROVIDERS);
 const PLATFORMS = ['ios', 'android', 'extension'];
 /**
  * Capabilities that may be offered only where the caller's country is known

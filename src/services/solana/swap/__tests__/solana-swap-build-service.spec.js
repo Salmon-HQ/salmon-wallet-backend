@@ -1100,4 +1100,14 @@ describe('reviewData', () => {
       'catalog down'
     );
   });
+
+  // One catalogue names the providers; the table validator and the wallet
+  // screening read it, so an adapter outside it could never be chosen and an
+  // entry without an adapter would answer 503.
+  it('has one adapter per provider of the catalogue, and no other', () => {
+    const { SWAP_PROVIDERS } = jest.requireActual('../../../../constants/swap-providers');
+    const { ADAPTER_IDS } = require('../solana-swap-build-service');
+
+    expect([...ADAPTER_IDS].sort()).toEqual(Object.keys(SWAP_PROVIDERS).sort());
+  });
 });
