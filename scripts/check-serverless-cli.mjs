@@ -38,11 +38,11 @@ import path from 'node:path';
 
 const PINNED = {
   'darwin-arm64': {
-    installer: '32947c0e425b08f64abf5c625e7c358f78a7e708374aaaa17d44e8b61df023c8',
+    installer: '111c8bb2158181719577df1bb6d104f270d18a6c2563995304cd5eccfe6d1901',
     release: '7405aa7ced59fe3448e499b7a47f2bc14ab6007ace6b041fda54bc2afca2c073',
   },
   'linux-x64': {
-    installer: '66f1d7dcbb63669ae5d59cde10b8d131760669036f0b1389932b5ba25f566bf5',
+    installer: 'fdedfba74eb7a3263cb7fa9d8c65c178ba057e1b55d07e892459169b74aa550d',
     release: '14f295631bdae437dd3d4ac54c672e2f011afc6f79759b52390b83a929f96c0f',
   },
 };
