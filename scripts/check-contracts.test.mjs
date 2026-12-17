@@ -1366,6 +1366,12 @@ test("index.json lists a contract's error codes by status, then by code", () => 
   ]);
 });
 
+test('index.json gives a contract with no error an empty list', () => {
+  const files = render(repo({}, { [CONTRACT_PATH]: contract({ errors: [] }) }), []);
+  const [feature] = JSON.parse(files.get('docs/features/index.json')).features;
+  assert.deepEqual(feature.errors, []);
+});
+
 test('a hand-edited index.json differs from what the contracts render', () => {
   const errors = generated(() => appendFileSync(path.join(root, 'docs/features/index.json'), ' '));
   assertGenerated(errors, 'docs/features/index.json', 'differs');
