@@ -124,7 +124,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      deployments: read
       actions: read
 
     steps:
@@ -138,10 +137,12 @@ jobs:
 
       # The monthly run deploys with no approval, so it may only repeat the
       # release a maintainer approved last: this commit has to be the one the
-      # last prod/v* deploy to `production` shipped, that deploy has to have
-      # succeeded, and what prod runs has to be its version, built by the last
-      # Deploy run that succeeded (after a manual rollback it is an older run's
-      # build, and the rollback is not undone). Anything else is a release
+      # last successful run of this workflow for a pushed tag built, that run
+      # has to carry an approval for `production`, and what prod runs has to
+      # be its version, built by the last run of this workflow that succeeded
+      # (after a manual rollback it is an older run's build, and the rollback
+      # is not undone). Runs and their approvals are read because nobody can
+      # write them through the API, unlike deployment records. Anything else is a release
       # that goes out through its own tag. Here and not in `target`, so a re-run of an old run's failed
       # jobs is checked against today's prod. An unreachable prod or API
       # leaves a value empty and stops the run.
@@ -152,19 +153,19 @@ jobs:
           API: https://te4x28v8e0.execute-api.us-east-1.amazonaws.com/prod
           TAG: ${{ needs.target.outputs.tag }}
         run: |
-          approved="$(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=production&per_page=30" \
-            --jq '[.[] | select(.ref | startswith("prod/v"))][0] | "\(.id) \(.ref) \(.sha)"')"
-          read -r id ref sha <<<"$approved"
-          state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" --jq '.[0].state')"
-          last_run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?status=success&per_page=1" \
-            --jq '.workflow_runs[0].id')"
+          runs="repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?status=success&per_page=1"
+          release="$(gh api "${runs}&event=push" --jq '.workflow_runs[0] | "\(.id) \(.head_branch) \(.head_sha)"')"
+          read -r run ref sha <<<"$release"
+          approvals="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/approvals" \
+            --jq '[.[] | select(.state == "approved" and any(.environments[]; .name == "production"))] | length')"
+          last_run="$(gh api "$runs" --jq '.workflow_runs[0].id')"
           status="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status")"
           live="$(jq -r '.version' <<<"$status")"
           build="$(jq -r '.build' <<<"$status")"
           head="$(git rev-parse HEAD)"
-          echo "Last release deploy: ${ref} at ${sha} (${state}); last successful Deploy run ${last_run}"
+          echo "Last release run ${run}: ${ref} at ${sha}, ${approvals} approval(s); last successful Deploy run ${last_run}"
           echo "Prod runs ${live}, built by run ${build}; this checkout is ${TAG} at ${head}"
-          if [ "$state" != "success" ] || [ "$ref" != "$TAG" ] || [ "$sha" != "$head" ] \
+          if [ "${approvals:-0}" -lt 1 ] || [ "$ref" != "$TAG" ] || [ "$sha" != "$head" ] \
             || [ "prod/v${live}" != "$TAG" ] || [ -z "$build" ] || [ "$build" != "$last_run" ]; then
             echo "::error::The monthly run only redeploys the release approved last, while prod still runs the last successful deploy. The line above says which part differs: an unfinished release goes out through its own tag, a rollback is ended by a new release, and an empty value means prod or the API did not answer (re-run)."
             exit 1
