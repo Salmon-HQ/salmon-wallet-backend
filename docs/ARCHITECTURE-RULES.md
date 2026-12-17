@@ -72,6 +72,31 @@ Allowed by design (2): the rule's finder reports these and they stay.
 - `src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js`: Side-loading. This one file fetches a related value (here, the scam address list) only when the caller asks for it with include, so every other resource stays free of services.
 - `src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js`: Side-loading, as above, for the token logo list.
 
+### name
+
+A file whose name ends in `-router`, `-controller`, `-service`, `-repository` or `-resource` lives in the area that ending names, and every file in routes, controllers and repositories carries its area's ending. Services and resources also hold helpers, named for what they do.
+
+Fix: Rename the file so its ending names its area, or move it to the area its ending names.
+
+A file whose name carries an area's ending lives in that area. Where the last column says yes, every file of the area carries it.
+
+| Area | File names end in | Every file |
+| --- | --- | --- |
+| `routes` | `-router` | yes |
+| `controllers` | `-controller` | yes |
+| `services` | `-service` | no |
+| `repositories` | `-repository` | yes |
+| `resources` | `-resource` | no |
+
+Names that need no ending: `index`.
+
+Exceptions (4): Files named another way today.
+
+- `src/availability/availability-service.js`
+- `src/repositories/data-source.js`
+- `src/repositories/helper.js`
+- `src/routes/shared/network-route-path.js`
+
 ### outbound
 
 A file that opens a network client (axios, fetch, a Solana Connection, Umi) also goes through `providerCall` or `createBudgetedConnection`, which carry the budget, the breaker, the rate limit and the metrics.

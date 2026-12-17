@@ -309,6 +309,75 @@ test('format: an allowed entry needs its reason, once, and outside the exception
   assert.ok(errorsOf({ allowed: [{ ...DOOR, why: ' ' }] })[0].startsWith(start));
 });
 
+const NAMES = {
+  id: 'names',
+  kind: 'names',
+  label: 'name',
+  statement: "A file's ending names its area.",
+  fix: 'Rename the file, or move it to the area its ending names.',
+  endings: { controllers: '-controller', services: '-service', resources: '-resource' },
+  every: ['controllers', 'resources'],
+  free: ['index', 'placeholder'],
+  exceptionsNote: 'Files named another way today.',
+  exceptions: [],
+};
+const withNames = (change = {}) => {
+  const blueprint = copy();
+  blueprint.rules.push({ ...NAMES, ...change });
+  return blueprint;
+};
+
+test('names: a file in an area where every file carries the ending, named another way, is a finding', () => {
+  const files = { 'src/controllers/solana/token.js': 'module.exports = {};\n' };
+  assert.deepEqual(check(repo(files, withNames()), []), [
+    `name: src/controllers/solana/token.js\n  ${NAMES.fix}`,
+  ]);
+});
+
+test("names: a file that carries another area's ending is a finding", () => {
+  const files = { 'src/services/solana/token-controller.js': 'module.exports = {};\n' };
+  const [error, ...rest] = check(repo(files, withNames()), []);
+  assert.match(error, /^name: src\/services\/solana\/token-controller\.js/);
+  assert.deepEqual(rest, []);
+});
+
+test('names: the ending in its area, a free name, and any other name where not every file carries one all pass', () => {
+  const files = {
+    'src/controllers/solana/token-controller.js': 'module.exports = {};\n',
+    'src/controllers/index.js': 'module.exports = {};\n',
+    'src/services/solana/token-service.js': 'module.exports = {};\n',
+    'src/services/solana/page-size.js': 'module.exports = {};\n',
+    'src/services/controller.js': 'module.exports = {};\n',
+  };
+  assert.deepEqual(check(repo(files, withNames()), []), []);
+});
+
+test('names: a listed file passes, and fails once it is renamed', () => {
+  const listed = withNames({ exceptions: ['src/resources/content-urls.js'] });
+  const files = { 'src/resources/content-urls.js': 'module.exports = {};\n' };
+  assert.deepEqual(check(repo(files, listed), []), []);
+  assert.match(check(repo({}, listed), [])[0], /is fixed\. Delete it from the list/);
+});
+
+test('names format: endings and every name areas, and an ending is text that is not empty', () => {
+  const errorsOf = (change) => loadBlueprint(repo({}, withNames(change))).errors;
+  const starts = (errors, start) => assert.ok(errors[0]?.startsWith(start), errors.join('\n'));
+  starts(errorsOf({ endings: { nowhere: '-x' } }), 'architecture.yaml rules.names.endings');
+  starts(errorsOf({ endings: { services: '' } }), 'architecture.yaml rules.names.endings');
+  starts(errorsOf({ endings: { services: 7 } }), 'architecture.yaml rules.names.endings');
+  starts(errorsOf({ endings: {} }), 'architecture.yaml rules.names.endings');
+  starts(errorsOf({ every: ['routes'] }), 'architecture.yaml rules.names.every');
+  starts(errorsOf({ every: 'controllers' }), 'architecture.yaml rules.names.every');
+  starts(errorsOf({ free: [7] }), 'architecture.yaml rules.names.free');
+});
+
+test('names: the page says which ending each area has and where every file carries it', () => {
+  const page = renderRules(withNames());
+  assert.ok(page.includes('| `controllers` | `-controller` | yes |'));
+  assert.ok(page.includes('| `services` | `-service` | no |'));
+  assert.ok(page.includes('`index`, `placeholder`'));
+});
+
 /** Exactly one blueprint finding, starting `start`, with its fix on a second line. */
 const oneFinding = (errors, start, message) => {
   assert.equal(errors.length, 1, `${message ?? start}:\n${errors.join('\n')}`);

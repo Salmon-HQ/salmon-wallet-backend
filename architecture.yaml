@@ -84,6 +84,30 @@ rules:
       - entry: src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js
         why: Side-loading, as above, for the token logo list.
 
+  # A file's name says where it lives. `endings` gives an area the ending of
+  # its file names: a file that carries one lives in that area. In the areas
+  # under `every`, each file carries its area's ending; `free` lists the names
+  # that need none.
+  - id: names
+    kind: names
+    label: name
+    statement: A file whose name ends in `-router`, `-controller`, `-service`, `-repository` or `-resource` lives in the area that ending names, and every file in routes, controllers and repositories carries its area's ending. Services and resources also hold helpers, named for what they do.
+    fix: Rename the file so its ending names its area, or move it to the area its ending names.
+    endings:
+      routes: -router
+      controllers: -controller
+      services: -service
+      repositories: -repository
+      resources: -resource
+    every: [routes, controllers, repositories]
+    free: [index]
+    exceptionsNote: Files named another way today.
+    exceptions:
+      - src/availability/availability-service.js
+      - src/repositories/data-source.js
+      - src/repositories/helper.js
+      - src/routes/shared/network-route-path.js
+
   # The contract check reads this rule by its id, so keep the id outbound.
   - id: outbound
     kind: text

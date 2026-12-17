@@ -141,6 +141,7 @@ const KIND_KEYS = {
   imports: [[], ['flow', 'bans']],
   text: [['match'], ['unless']],
   custom: [['finder'], []],
+  names: [['endings'], ['every', 'free']],
 };
 
 const ENDING = [
@@ -329,6 +330,38 @@ const patternsShape = (list, field, nonEmpty) => {
   return list.flatMap((item, n) => patternShape(item, `${field}[${n}]`));
 };
 
+/**
+ * `names`: `endings` gives an area the ending of its files' names, `every`
+ * lists the areas where each file carries it, `free` the names that need none.
+ */
+const namesShape = ({ endings, every = [], free = [] }, field, areas) => {
+  if (
+    !isMapping(endings) ||
+    !Object.keys(endings).length ||
+    !Object.entries(endings).every(
+      ([area, ending]) => isArea(areas, area) && oneLine(ending) && ending.trim()
+    )
+  )
+    return [
+      bad(
+        `${field}.endings`,
+        'is not a mapping of an area to the ending of its file names.',
+        'Give each area you name one ending, as text.'
+      ),
+    ];
+  if (!(isTextList(every) && every.every((area) => Object.hasOwn(endings, area))))
+    return [
+      bad(
+        `${field}.every`,
+        'is not a list of areas that have an ending.',
+        'List areas of endings.'
+      ),
+    ];
+  if (!(isTextList(free) && free.every(oneLine)))
+    return [bad(`${field}.free`, 'is not a list of file names.', 'Write each name as text.')];
+  return [];
+};
+
 const ruleShape = (rule, n, { ids, labels }, areas) => {
   if (!isMapping(rule))
     return [bad(`rules[${n}]`, 'is not a mapping.', 'Write the rule as a mapping.')];
@@ -382,6 +415,7 @@ const ruleShape = (rule, n, { ids, labels }, areas) => {
     if ('match' in rule) errors.push(...patternsShape(rule.match, `${field}.match`, true));
     if ('unless' in rule) errors.push(...patternsShape(rule.unless, `${field}.unless`, false));
   }
+  if (rule.kind === 'names' && 'endings' in rule) errors.push(...namesShape(rule, field, areas));
   if (
     rule.kind === 'custom' &&
     'finder' in rule &&
@@ -578,6 +612,21 @@ const FINDERS = {
     const breaks = textTest(rule);
     return files.filter((file) => breaks(readFileSync(path.join(root, file), 'utf8')));
   },
+  // A file breaks the rule when its name carries the ending of an area it is
+  // not in, or when it is in an `every` area without that area's ending.
+  names: (root, files, { endings, every = [], free = [] }, { areas, files: { extensions } }) =>
+    files.filter((file) => {
+      const base = path.basename(file);
+      const name = base.slice(0, -extensions.find((extension) => base.endsWith(extension)).length);
+      const home = areasOf(areas, file);
+      return (
+        Object.entries(endings).some(
+          ([area, ending]) => name.endsWith(ending) && !home.includes(area)
+        ) ||
+        (!free.includes(name) &&
+          every.some((area) => home.includes(area) && !name.endsWith(endings[area])))
+      );
+    }),
 };
 
 /** The same list checked both ways: nothing new, nothing stale. */
@@ -746,6 +795,18 @@ const KIND_BLOCKS = {
       : []),
   ],
   custom: ({ finder }) => [`Found by the script's ${code(finder)} finder.`],
+  names: ({ endings, every = [], free = [] }) => [
+    "A file whose name carries an area's ending lives in that area. Where the last column says yes, every file of the area carries it.",
+    table(
+      ['Area', 'File names end in', 'Every file'],
+      Object.entries(endings).map(([area, ending]) => [
+        code(area),
+        code(ending),
+        every.includes(area) ? 'yes' : 'no',
+      ])
+    ),
+    `Names that need no ending: ${codes(free)}.`,
+  ],
 };
 
 /** The page of the blueprint, from its data alone, so the same blueprint gives the same bytes. */
