@@ -43,6 +43,11 @@ adds to them:
   requires: `lint / test / config`, `hermetic integration (redis)`,
   `local validator (v1 transactions)`, `workflow security lint`,
   `conventional PR title`.
+  It requires two more, which only run on pull requests into `staging`:
+  `blueprint exemption lists do not grow` and `clean-context review verdict`
+  (`.github/workflows/pr-rules.yml`). A job that its own condition skips,
+  such as the first one on a pull request labelled `blueprint-exception`,
+  counts as passed.
 - `staging` and `main`: pushes are restricted to the one maintainer who
   merges, and the rule holds for administrators too. Merging a pull request
   is a push, so nobody else can merge.
