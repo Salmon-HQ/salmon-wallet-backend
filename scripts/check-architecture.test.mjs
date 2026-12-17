@@ -273,7 +273,6 @@ test('a path in openapi.yaml with no route is a finding unless another function 
   assert.deepEqual(check(repo(files, elsewhere), []), []);
 });
 
-/** Exactly one blueprint finding, starting `start`, with its fix on a second line. */
 const DOOR = {
   entry: 'src/resources/a-resource.js -> src/services/a-service.js',
   why: 'The one file that loads related data on request.',
@@ -284,12 +283,12 @@ const DOOR_FILES = {
 };
 
 test('an allowed entry passes, fails once the code no longer has it, and is not counted as left to fix', () => {
-  const allowed = withRule('layers', { allowed: [DOOR] });
-  assert.deepEqual(check(repo(DOOR_FILES, allowed), []), []);
+  const allowed = withRule('layers', { allowed: [DOOR], exceptions: ['a -> b'] });
+  assert.deepEqual(check(repo(DOOR_FILES, withRule('layers', { allowed: [DOOR] })), []), []);
 
-  const [error] = check(repo({}, allowed), []);
+  const [error] = check(repo({}, withRule('layers', { allowed: [DOOR] })), []);
   assert.match(error, /is fixed\. Delete it from the list in architecture\.yaml\./);
-  assert.ok(summaryLine(allowed).includes('(0 layers,'));
+  assert.ok(summaryLine(allowed).includes('(1 layers,'));
 });
 
 test('the page lists what is allowed by design with its reason', () => {
@@ -307,8 +306,10 @@ test('format: an allowed entry needs its reason, once, and outside the exception
   assert.ok(errorsOf({ allowed: [DOOR, DOOR] })[0].startsWith(start));
   assert.ok(errorsOf({ allowed: [DOOR], exceptions: [DOOR.entry] })[0].startsWith(start));
   assert.ok(errorsOf({ allowed: [{ ...DOOR, why: 'one\ntwo' }] })[0].startsWith(start));
+  assert.ok(errorsOf({ allowed: [{ ...DOOR, why: ' ' }] })[0].startsWith(start));
 });
 
+/** Exactly one blueprint finding, starting `start`, with its fix on a second line. */
 const oneFinding = (errors, start, message) => {
   assert.equal(errors.length, 1, `${message ?? start}:\n${errors.join('\n')}`);
   assert.ok(errors[0].startsWith(start), `${message ?? start}: ${errors[0]}`);

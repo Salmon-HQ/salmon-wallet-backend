@@ -8,7 +8,9 @@
  * To fix a finding: change the code the way its second line says. Each rule
  * keeps a list of the places that break it today. A list only shrinks: a new
  * entry is a new violation and needs the owner's agreement, and an entry that
- * no longer applies fails here until it is deleted.
+ * no longer applies fails here until it is deleted. A rule may also keep an
+ * `allowed` list, for what stays by design: each entry carries its reason,
+ * and adding one, or moving an exception there, is the owner's decision too.
  *
  * ponytail: a `text` rule judges a whole file, so a file with one wrapped
  * call and one bare call passes. Judge each call site if that ever hides a
@@ -113,12 +115,15 @@ const allowedShape = ({ allowed, exceptions }, field) => {
       (item) =>
         isMapping(item) &&
         Object.keys(item).sort().join() === 'entry,why' &&
-        oneLine(item.entry) &&
-        oneLine(item.why)
+        [item.entry, item.why].every((text) => oneLine(text) && text.trim())
     );
   if (!wellFormed)
     return [
-      bad(field, 'is not a list of { entry, why }, each one line of text.', 'Write each as one.'),
+      bad(
+        field,
+        'is not a list of { entry, why }, each one line of text and not empty.',
+        'Write each as one.'
+      ),
     ];
   const entries = allowed.map((item) => item.entry);
   const listed = isTextList(exceptions) ? exceptions : [];

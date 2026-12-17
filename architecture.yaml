@@ -1,7 +1,8 @@
 # The repository's structural rules. npm run check:architecture judges the
 # code against this file, and docs/ARCHITECTURE-RULES.md is generated from it
 # (npm run generate:architecture). An exception list only shrinks: adding an
-# entry needs the owner's agreement in the pull request.
+# entry needs the owner's agreement in the pull request, and so does adding
+# an entry to a rule's `allowed` list or moving an exception there.
 version: 1
 
 # The files every rule reads: each file under a root whose name ends with an
