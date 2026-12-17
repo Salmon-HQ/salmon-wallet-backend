@@ -385,9 +385,8 @@ test('names format: endings and every name areas, and an ending is text that is 
     'architecture.yaml rules.names.endings.services'
   );
   starts(errorsOf({ sizes: 1 }), 'architecture.yaml rules.names');
-  const { endings: _endings, ...noEndings } = NAMES;
-  const missing = copy();
-  missing.rules.push(noEndings);
+  const missing = withNames();
+  delete ruleOf(missing, 'names').endings;
   starts(loadBlueprint(repo({}, missing)).errors, 'architecture.yaml rules.names');
 });
 
