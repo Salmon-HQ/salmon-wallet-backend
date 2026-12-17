@@ -27,6 +27,7 @@ describe('profiles', () => {
       'trm',
       'phantom-blocklist',
       'trustwallet',
+      'ofac-sdn',
       'jupiter',
       'zeroex',
     ]);

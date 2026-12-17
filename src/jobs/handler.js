@@ -4,7 +4,9 @@ const http = require('axios');
 const repository = require('../repositories/shared/coingecko-repository');
 const sanctionsRepository = require('../repositories/shared/sanctions-repository');
 const { redis } = require('../infrastructure/data-source');
-const { BASE_ENDPOINT, apiHeaders } = require('../services/shared/coingecko-service');
+const { providerCall } = require('../infrastructure/providers/provider-client');
+const { getProfile } = require('../infrastructure/providers/profiles');
+const { BASE_ENDPOINT, fetchFromCoinGecko } = require('../services/shared/coingecko-service');
 const skrStaking = require('../services/solana/skr-staking-service');
 const NETWORKS = require('../infrastructure/networks');
 const { toSafeError, withoutCredentials } = require('../infrastructure/log-redaction');
@@ -24,6 +26,11 @@ const DEFAULT_SYMBOLS = {
 };
 
 const COINGECKO_RATE_LIMIT = 200;
+const PRICE_TIMEOUT_MS = 2000;
+// One try, and only on a token free now: the profile's retries are sized for a
+// request, and here they would outlast the function and could open, in one
+// run, the breaker the API reads CoinGecko through. The next run is the retry.
+const ONE_TRY = { noWait: true };
 
 /**
  * Scheduled job: fetch the CoinGecko token list for a single platform
@@ -72,11 +79,15 @@ const listTokens = async (platform) => {
 
 // Fetch tokens from CoinGecko
 const fetchTokens = async () => {
-  const { data } = await http.get(COINS_ENDPOINT, {
-    params: { include_platform: true },
-    headers: apiHeaders(),
-  });
-  return data;
+  // Infinity: the profile's limit alone.
+  return fetchFromCoinGecko(
+    COINS_ENDPOINT,
+    { include_platform: true },
+    Infinity,
+    'CoinGecko token list',
+    undefined,
+    ONE_TRY
+  );
 };
 
 /**
@@ -244,11 +255,14 @@ const getPrices = async (tokensToUpdate) => {
   const ids = tokensToUpdate.map((token) => token.id);
   const params = { vs_currencies: 'usd', include_24hr_change: true, ids: ids.join(',') };
 
-  const { data: prices } = await http.get(PRICE_ENDPOINT, {
+  const prices = await fetchFromCoinGecko(
+    PRICE_ENDPOINT,
     params,
-    timeout: 2000,
-    headers: apiHeaders(),
-  });
+    PRICE_TIMEOUT_MS,
+    'CoinGecko prices',
+    undefined,
+    ONE_TRY
+  );
 
   return tokensToUpdate.map((token) => ({
     ...token,
@@ -286,11 +300,14 @@ const parseSdnAddresses = (csv) =>
 module.exports.refreshSanctionsJob = async () => {
   console.log('Running job refreshSanctionsJob');
   try {
-    const { data } = await http.get(SDN_CSV_URL, {
-      responseType: 'text',
-      maxRedirects: 5,
-      timeout: 60000,
-    });
+    const { data } = await providerCall(
+      'ofac-sdn',
+      ({ timeout, signal }) =>
+        http.get(SDN_CSV_URL, { responseType: 'text', maxRedirects: 5, timeout, signal }),
+      // A job has no request deadline, and without one of its own the provider
+      // client would cut the download at a request's 25 s.
+      { locals: { deadline: Date.now() + getProfile('ofac-sdn').timeoutMs } }
+    );
     const addresses = parseSdnAddresses(typeof data === 'string' ? data : '');
     if (addresses.length === 0)
       throw new Error('SDN list parsed to zero digital-currency addresses');
