@@ -109,7 +109,7 @@ const SUPPORTED_FIAT_CURRENCIES = [
 const apiHeaders = () =>
   process.env.COINGECKO_API_KEY ? { [API_KEY_HEADER]: process.env.COINGECKO_API_KEY } : {};
 
-const fetchFromCoinGecko = async (url, params, timeout, operationName, locals) => {
+const fetchFromCoinGecko = async (url, params, timeout, operationName, locals, options) => {
   const { data } = await providerCall(
     'coingecko',
     (ctx) =>
@@ -119,7 +119,7 @@ const fetchFromCoinGecko = async (url, params, timeout, operationName, locals) =
         signal: ctx.signal,
         headers: apiHeaders(),
       }),
-    { locals, operationName }
+    { locals, operationName, ...options }
   );
 
   return data;
@@ -652,7 +652,7 @@ const getTokenPrices = async (mints, locals = {}) => {
 
 module.exports = {
   BASE_ENDPOINT,
-  apiHeaders,
+  fetchFromCoinGecko,
   getSolanaTokenList,
   getSolanaCoinIds,
   getSolanaMarketRanks,

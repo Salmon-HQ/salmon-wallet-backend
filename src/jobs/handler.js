@@ -6,7 +6,7 @@ const sanctionsRepository = require('../repositories/shared/sanctions-repository
 const { redis } = require('../infrastructure/data-source');
 const { providerCall } = require('../infrastructure/providers/provider-client');
 const { getProfile } = require('../infrastructure/providers/profiles');
-const { BASE_ENDPOINT, apiHeaders } = require('../services/shared/coingecko-service');
+const { BASE_ENDPOINT, fetchFromCoinGecko } = require('../services/shared/coingecko-service');
 const skrStaking = require('../services/solana/skr-staking-service');
 const NETWORKS = require('../infrastructure/networks');
 const { toSafeError, withoutCredentials } = require('../infrastructure/log-redaction');
@@ -79,18 +79,15 @@ const listTokens = async (platform) => {
 
 // Fetch tokens from CoinGecko
 const fetchTokens = async () => {
-  const { data } = await providerCall(
-    'coingecko',
-    ({ timeout, signal }) =>
-      http.get(COINS_ENDPOINT, {
-        params: { include_platform: true },
-        headers: apiHeaders(),
-        timeout,
-        signal,
-      }),
+  // Infinity: the profile's limit alone.
+  return fetchFromCoinGecko(
+    COINS_ENDPOINT,
+    { include_platform: true },
+    Infinity,
+    'CoinGecko token list',
+    undefined,
     ONE_TRY
   );
-  return data;
 };
 
 /**
@@ -258,15 +255,12 @@ const getPrices = async (tokensToUpdate) => {
   const ids = tokensToUpdate.map((token) => token.id);
   const params = { vs_currencies: 'usd', include_24hr_change: true, ids: ids.join(',') };
 
-  const { data: prices } = await providerCall(
-    'coingecko',
-    ({ timeout, signal }) =>
-      http.get(PRICE_ENDPOINT, {
-        params,
-        timeout: Math.min(timeout, PRICE_TIMEOUT_MS),
-        signal,
-        headers: apiHeaders(),
-      }),
+  const prices = await fetchFromCoinGecko(
+    PRICE_ENDPOINT,
+    params,
+    PRICE_TIMEOUT_MS,
+    'CoinGecko prices',
+    undefined,
     ONE_TRY
   );
 

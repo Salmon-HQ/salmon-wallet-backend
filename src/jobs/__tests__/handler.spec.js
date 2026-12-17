@@ -281,6 +281,29 @@ describe('jobs/handler', () => {
       }
     );
 
+    it('a sanctions download still arriving at 100 s is cut, fails the invocation and keeps the set held', async () => {
+      jest.useFakeTimers();
+      http.get.mockImplementation(
+        (url, { signal }) =>
+          new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('canceled')));
+          })
+      );
+
+      const run = handler.refreshSanctionsJob();
+      const settled = expect(run).rejects.toThrow('canceled');
+      await jest.advanceTimersByTimeAsync(99000);
+      expect(error).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1000);
+      await settled;
+
+      expect(sanctionsRepository.replaceLocalList).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        '[SANCTIONS_REFRESH]',
+        expect.objectContaining({ outcome: 'failed' })
+      );
+    });
+
     it('the sanctions download is tried once: tomorrow runs again, and the set held stays', async () => {
       http.get.mockRejectedValue(
         Object.assign(new Error('bad gateway'), { response: { status: 502 } })
