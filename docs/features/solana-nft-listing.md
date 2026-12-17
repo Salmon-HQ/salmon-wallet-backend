@@ -16,7 +16,7 @@ flowchart TD
   n3["src/services/solana/solana-nft-service.js"]
   n4["src/services/solana/nft-metadata-hydrator.js"]
   n5["src/repositories/solana/nft-metadata-repository.js"]
-  c0[("cache src/repositories/helper.js")]
+  c0[("cache src/infrastructure/cache/cache-helper.js")]
   s0{{"Triton One"}}
   s1{{"Public Solana cluster"}}
   s2{{"NFT metadata hosts (the address each NFT names for its off-chain document)"}}
@@ -49,7 +49,7 @@ flowchart TD
 | Order of the files as the flow | as listed in Files | reviewer |
 | Resource | `src/resources/solana/solana-nft-resource.js` | check |
 | Provider choice | The owner's address goes to Triton twice, once to its asset index (every NFT the address owns, up to 1000, in one call) and once as a Token-2022 account read on the same endpoint. Testnet, and devnet without TRITON_RPC_URL_DEVNET, use the public Solana cluster instead, which has no asset index, so only Token-2022 NFTs can appear there. Each NFT's own document is then fetched from the address the NFT names, IPFS links through Filebase's public gateway (the backend fetches it, not the wallet, and sends no wallet address with it), and the hosts in Phantom's public blocklist mark NFTs whose image or document lives on a known scam host. | reviewer |
-| Cache file | `src/repositories/helper.js` | check |
+| Cache file | `src/infrastructure/cache/cache-helper.js` | check |
 | Cache | Each NFT's off-chain document, by its address, never by owner. A document at a content-addressed location (IPFS on that gateway, an Arweave transaction) is kept 30 days, any other one day, and a failed fetch one hour so a dead link is not retried on every request. The same store keeps Phantom's blocklist for one day. The list of what an owner holds is not cached. The stage's Redis database, shared by every instance. 86400 s. | reviewer |
 | Rate-limit tier | tx | check |
 | Limit pageSize | min 1, max 100, default 50 | reviewer |

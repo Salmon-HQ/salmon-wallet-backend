@@ -41,7 +41,7 @@ Every call is also bounded by the request budget (`res.locals.deadline`, `REQUES
 | Redis                          | `src/infrastructure/cache/token-list-cache.js`          | —         | token lists                                                 |
 | HTTP `Cache-Control`           | `cacheControl(...)` middleware per route                | per route | CDN/client-cacheable responses                              |
 
-Redis backend via `src/repositories/helper.js`. If you add a chain-data endpoint, decide caching explicitly — an uncached endpoint against a public RPC is a rate-limit incident waiting to happen.
+Redis backend via `src/infrastructure/cache/cache-helper.js`. If you add a chain-data endpoint, decide caching explicitly — an uncached endpoint against a public RPC is a rate-limit incident waiting to happen.
 
 ## Metaplex (NFT/burn)
 

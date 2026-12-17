@@ -1,10 +1,10 @@
 'use strict';
 
 jest.mock('../../../../packages/health-check', () => ({ healthCheck: jest.fn() }));
-jest.mock('../../../repositories/data-source', () => ({ redis: { name: 'redis' } }));
+jest.mock('../../../infrastructure/data-source', () => ({ redis: { name: 'redis' } }));
 
 const { healthCheck } = require('../../../../packages/health-check');
-const { redis } = require('../../../repositories/data-source');
+const { redis } = require('../../../infrastructure/data-source');
 const { check } = require('../health-service');
 
 describe('health-service.check', () => {

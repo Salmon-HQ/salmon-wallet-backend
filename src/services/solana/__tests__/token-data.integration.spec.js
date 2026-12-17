@@ -10,7 +10,7 @@ const tritonClient = require('../../../infrastructure/triton-client');
 const metadata = require('../token-metadata-service');
 const catalog = require('../token-catalog-service');
 const coingeckoService = require('../../shared/coingecko-service');
-const { redis } = require('../../../repositories/data-source');
+const { redis } = require('../../../infrastructure/data-source');
 
 jest.setTimeout(60000);
 

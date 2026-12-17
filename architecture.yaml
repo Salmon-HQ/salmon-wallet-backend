@@ -102,11 +102,7 @@ rules:
     every: [routes, controllers, repositories]
     free: [index]
     exceptionsNote: Files named another way today.
-    exceptions:
-      - src/availability/availability-service.js
-      - src/repositories/data-source.js
-      - src/repositories/helper.js
-      - src/routes/shared/network-route-path.js
+    exceptions: []
 
   # The contract check reads this rule by its id, so keep the id outbound.
   - id: outbound

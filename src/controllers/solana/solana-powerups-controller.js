@@ -7,7 +7,7 @@ const decorateAvailability = require('../../resources/solana/solana-powerup-avai
 const { platformOf } = require('../../availability/platform');
 const { countryOfRequest } = require('../../availability/country-resolver');
 const { loadTable } = require('../../availability/availability-table');
-const availabilityService = require('../../availability/availability-service');
+const powerupAvailability = require('../../services/solana/powerups/powerup-availability-service');
 const { isValidSolanaAddress } = require('../../utils/solana-address');
 
 /**
@@ -64,7 +64,7 @@ const availability = async (req, res) => {
   const network = res.locals.network.id;
   const platform = platformOf(req);
   const country = countryOfRequest(req);
-  const entries = availabilityService.listFor(await loadTable(), network, platform, country);
+  const entries = powerupAvailability.listFor(await loadTable(), network, platform, country);
   console.info('[POWERUP_AVAILABILITY]', { network, platform, country });
   res.set('Cache-Control', 'no-store');
   res.status(200).send({ data: entries.map(decorateAvailability) });

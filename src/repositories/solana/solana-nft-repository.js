@@ -1,6 +1,10 @@
 'use strict';
 
-const { getCacheKeyFor, getFromCache, storeInCache } = require('../helper');
+const {
+  getCacheKeyFor,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const ttl = 3600;
 

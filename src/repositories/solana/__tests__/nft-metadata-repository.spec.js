@@ -1,14 +1,14 @@
 'use strict';
 
 jest.mock('axios', () => ({ get: jest.fn() }));
-jest.mock('../../helper', () => ({
+jest.mock('../../../infrastructure/cache/cache-helper', () => ({
   getCacheKey: jest.fn((suffix) => `key:${suffix}`),
   getFromCache: jest.fn(),
   storeInCache: jest.fn(),
 }));
 
 const http = require('axios');
-const { getFromCache, storeInCache } = require('../../helper');
+const { getFromCache, storeInCache } = require('../../../infrastructure/cache/cache-helper');
 const repository = require('../nft-metadata-repository');
 
 const { isBlockedIp, asMetadataObject } = repository.__testing;

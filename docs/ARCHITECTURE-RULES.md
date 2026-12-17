@@ -90,12 +90,9 @@ A file's name is its file name without the extension. A name that carries an are
 
 Names that need no ending where every file carries one: `index`.
 
-Exceptions (4): Files named another way today.
+Exceptions (0): Files named another way today.
 
-- `src/availability/availability-service.js`
-- `src/repositories/data-source.js`
-- `src/repositories/helper.js`
-- `src/routes/shared/network-route-path.js`
+None.
 
 ### outbound
 

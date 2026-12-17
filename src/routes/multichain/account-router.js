@@ -20,7 +20,6 @@ const { safe } = require('../../../packages/api-utils');
 const { cacheControl } = require('../../../packages/middleware');
 const multinetwork = require('../../middlewares/multinetwork');
 const controller = require('../../controllers/multichain/account-controller');
-const { networkPath } = require('../shared/network-route-path');
 const { BITCOIN, SOLANA } = require('../../constants/blockchains');
 
 const router = express.Router();
@@ -35,8 +34,13 @@ const router = express.Router();
 // intentional and the FE is ready.
 const BALANCE_CHAINS = [BITCOIN, SOLANA];
 
+// The multichain `:networkId` segment: `multinetwork` resolves it into
+// `res.locals.network`. Written into the path as a template so the contract
+// check reads it as a built segment and keys this route once per chain.
+const NETWORK_ID = ':networkId';
+
 router.get(
-  `/${networkPath()}/account/:address/balance`,
+  `/${NETWORK_ID}/account/:address/balance`,
   multinetwork({ blockchains: BALANCE_CHAINS }),
   cacheControl('no-cache'),
   safe(controller.showBalance)

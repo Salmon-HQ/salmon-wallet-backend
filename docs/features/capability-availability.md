@@ -13,7 +13,7 @@ flowchart TD
   n0(["GET /v1/solana-{env}/powerups/availability"])
   n1["src/routes/solana/solana-powerups-router.js"]
   n2["src/controllers/solana/solana-powerups-controller.js"]
-  n3["src/availability/availability-service.js"]
+  n3["src/services/solana/powerups/powerup-availability-service.js"]
   n4["src/services/solana/powerups/powerup-catalog-service.js"]
   c0[("cache src/availability/availability-table.js")]
   e0[/"503 network_catalog_unavailable"/]
@@ -36,7 +36,7 @@ flowchart TD
 | Networks | `solana-mainnet`, `solana-testnet`, `solana-devnet` | check |
 | Availability | not region-gated | check |
 | Stage switch | none | check |
-| Files | `src/routes/solana/solana-powerups-router.js` → `src/controllers/solana/solana-powerups-controller.js` → `src/availability/availability-service.js` → `src/services/solana/powerups/powerup-catalog-service.js` | check |
+| Files | `src/routes/solana/solana-powerups-router.js` → `src/controllers/solana/solana-powerups-controller.js` → `src/services/solana/powerups/powerup-availability-service.js` → `src/services/solana/powerups/powerup-catalog-service.js` | check |
 | Order of the files as the flow | as listed in Files | reviewer |
 | Resource | `src/resources/solana/solana-powerup-availability-resource.js` | check |
 | Provider choice | No outside provider is called. The country comes from the caller's IP looked up in a country database packaged with the code (DB-IP Lite, with a fixed list of regions such as Crimea read first); the IP is never sent anywhere. The platform comes from the x-salmon-platform header, and an absent or unknown value is read as iOS, the most restrictive platform. The table of where each capability is offered is the stage's AWS SSM parameter named by AVAILABILITY_TABLE_PARAMETER, which the check cannot see. Which Powerups exist on the network comes from the stage file. | reviewer |

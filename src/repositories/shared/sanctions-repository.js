@@ -19,8 +19,12 @@
  * swallow-and-log helpers like every other cache.
  */
 
-const { redis } = require('../data-source');
-const { getCacheKey, getFromCache, storeInCache } = require('../helper');
+const { redis } = require('../../infrastructure/data-source');
+const {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const TRM_TTL = 86400; // 24 hours
 const SADD_CHUNK = 500;

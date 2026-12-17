@@ -100,8 +100,7 @@ Important subfolders:
     registered
 - `src/routes/shared/`
   - chain-agnostic routers (`coingecko`, `dapp`, `network`,
-    `info`) plus the `network-route-path.js` helper used by
-    multichain routes
+    `info`)
 
 #### `src/controllers/`
 

@@ -7,7 +7,11 @@
  * logo does not hit the public CDN per asset.
  */
 
-const { getCacheKey, getFromCache, storeInCache } = require('../helper');
+const {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const ttl = 86400; // 1 day
 

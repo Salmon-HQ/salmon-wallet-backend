@@ -1,7 +1,7 @@
 'use strict';
 
 const { healthCheck } = require('../../../packages/health-check');
-const { redis } = require('../../repositories/data-source');
+const { redis } = require('../../infrastructure/data-source');
 
 /**
  * Checks the dependencies the API needs to answer (Redis).

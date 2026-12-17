@@ -706,7 +706,7 @@ export const routeTable = (root, chains, extensions) => {
   const table = [];
   const visit = (file, prefix) => {
     const source = readFileSync(file, 'utf8');
-    // A path written as a template (`/${networkPath()}/account`) interpolates a parameter.
+    // A path written as a template (`/${NETWORK_ID}/account`) interpolates a parameter.
     for (const m of source.matchAll(
       /\b(?:router|app)\.(get|post|put|patch|delete)\(\s*(['"`])((?:(?!\2).)*)\2/g
     )) {
