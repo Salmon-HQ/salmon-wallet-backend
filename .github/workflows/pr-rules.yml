@@ -1,7 +1,7 @@
 # Rules on the PR itself (docs/DEPLOY.md, "Release, step by step"), re-checked when
 # its title, base or labels change, which CI's plain `pull_request` misses.
-# Plain `pull_request` only, so fork runs get no secrets, and no step runs a
-# shell on PR-controlled text.
+# Plain `pull_request` only, so fork runs get no secrets. Only the blueprint
+# job runs code from the PR, with read-only contents and nothing else.
 name: PR rules
 
 on:
@@ -53,3 +53,38 @@ jobs:
         run: |
           echo "::error::A PR into main comes from staging. Branch from staging and open the PR there; a fix that cannot wait for the next release goes in with the 'exception' label."
           exit 1
+
+  # A list in architecture.yaml that takes code out of a rule's reach (a rule's
+  # `exceptions`, `allowed`, `free` or `unless`, `outside`, the skipped folders
+  # and endings) only gains an entry by the owner's decision: the
+  # owner puts the label on. The release PR into main carries entries already
+  # agreed on staging.
+  blueprint-lists:
+    name: blueprint exemption lists do not grow
+    if: >-
+      github.event.pull_request.base.ref != 'main' &&
+      !contains(github.event.pull_request.labels.*.name, 'blueprint-exception')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Two commits: the merge GitHub builds for the PR, and its first parent,
+      # the base branch it was built on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: No list has an entry the base branch lacks
+        run: |
+          git show HEAD^1:architecture.yaml > "$RUNNER_TEMP/base.yaml"
+          node scripts/check-architecture.mjs --grown-since "$RUNNER_TEMP/base.yaml"

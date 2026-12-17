@@ -16,11 +16,12 @@ import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { dump } from 'js-yaml';
+import { dump, load } from 'js-yaml';
 
 import {
   check,
   freshness,
+  grownLists,
   loadBlueprint,
   renderRules,
   summaryLine,
@@ -1132,4 +1133,99 @@ test('CLI on a clean fixture with its page prints the summary line', () => {
   const { status, stdout } = cli(dir);
   assert.equal(status, 0);
   assert.equal(stdout.trim(), summaryLine(BLUEPRINT));
+});
+
+const lists = ({
+  outside = [],
+  exceptions = [],
+  allowed,
+  free = [],
+  unless = [],
+  skip = [],
+} = {}) => ({
+  files: { skip: { folders: skip, endings: [] } },
+  outside: outside.map((item) => ({ path: item, reason: 'a reason' })),
+  rules: [
+    {
+      id: 'outbound',
+      label: 'outbound calls',
+      exceptions,
+      free,
+      unless: unless.map((pattern) => ({ pattern })),
+      ...(allowed && { allowed: allowed.map((entry) => ({ entry, why: 'a reason' })) }),
+    },
+  ],
+});
+
+test('grownLists: an entry added to any list of exemptions is named with its list', () => {
+  const base = lists({ outside: ['src/jobs'], exceptions: ['src/a.js'], allowed: ['src/b.js'] });
+  const head = lists({
+    skip: ['controllers'],
+    outside: ['src/jobs', 'src/extra'],
+    exceptions: ['src/a.js', 'src/c.js'],
+    allowed: ['src/b.js', 'src/d.js'],
+    free: ['helper'],
+    unless: ['.'],
+  });
+
+  assert.deepEqual(grownLists(base, head), [
+    'skipped folders: controllers',
+    'outside: src/extra',
+    'outbound exceptions: src/c.js',
+    'outbound allowed: src/d.js',
+    'outbound free: helper',
+    'outbound unless: .',
+  ]);
+});
+
+test('grownLists: the same lists, a shorter one, a renamed label, and an entry moved to allowed', () => {
+  const base = lists({ outside: ['src/jobs'], exceptions: ['src/a.js', 'src/b.js'] });
+  const renamed = lists({ outside: ['src/jobs'], exceptions: ['src/a.js', 'src/b.js'] });
+  renamed.rules[0].label = 'calls out';
+
+  assert.deepEqual(grownLists(base, base), []);
+  assert.deepEqual(grownLists(base, renamed), []);
+  assert.deepEqual(grownLists(base, lists({ exceptions: ['src/a.js'] })), []);
+  assert.deepEqual(grownLists(base, lists({ exceptions: ['src/a.js'], allowed: ['src/b.js'] })), [
+    'outbound allowed: src/b.js',
+  ]);
+});
+
+test('grownLists: a rule the base does not have brings every entry as new', () => {
+  assert.deepEqual(grownLists({ rules: [] }, lists({ exceptions: ['src/a.js'] })), [
+    'outbound exceptions: src/a.js',
+  ]);
+});
+
+test('--grown-since: 1 and the entry when a list grew, 0 when none did, 1 when it cannot tell', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'grown-'));
+  const base = path.join(dir, 'base.yaml');
+  const script = fileURLToPath(new URL('./check-architecture.mjs', import.meta.url));
+  const run = (...args) =>
+    spawnSync(process.execPath, [script, '--grown-since', ...args], { encoding: 'utf8' });
+  const current = readFileSync(new URL('../architecture.yaml', import.meta.url), 'utf8');
+  try {
+    writeFileSync(base, current);
+    assert.equal(run(base).status, 0);
+
+    // The blueprint as it is, minus the first folder it keeps outside the areas.
+    const earlier = load(current);
+    const [{ path: dropped }] = earlier.outside.splice(0, 1);
+    writeFileSync(base, dump(earlier));
+    const grew = run(base);
+    assert.equal(grew.status, 1);
+    assert.ok(grew.stderr.includes(`outside: ${dropped}`), grew.stderr);
+
+    writeFileSync(base, 'rules: [unclosed');
+    assert.match(run(base).stderr, /cannot read the earlier blueprint/);
+    writeFileSync(base, '- a list');
+    assert.match(run(base).stderr, /not a mapping/);
+    for (const args of [[], [path.join(dir, 'missing.yaml')]]) {
+      const unreadable = run(...args);
+      assert.equal(unreadable.status, 1);
+      assert.match(unreadable.stderr, /cannot read the earlier blueprint/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

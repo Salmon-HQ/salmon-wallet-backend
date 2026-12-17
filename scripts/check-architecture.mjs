@@ -16,7 +16,10 @@
  * call and one bare call passes. Judge each call site if that ever hides a
  * real one.
  *
- * Usage: node scripts/check-architecture.mjs [--write]
+ * Usage: node scripts/check-architecture.mjs [--write | --grown-since <file>]
+ *
+ * `--grown-since <file>` compares the lists of exemptions with an earlier copy
+ * of the blueprint and fails when one has an entry the copy lacks.
  */
 import {
   existsSync,
@@ -765,7 +768,7 @@ export const check = (root, chains, loaded = loadBlueprint(root)) => {
       rule.kind === 'custom'
         ? CUSTOM[rule.finder]((routes ??= routesBothWays(root, chains, blueprint)))
         : FINDERS[rule.kind](root, files, rule, blueprint),
-      [...rule.exceptions, ...(rule.allowed ?? []).map((item) => item.entry)],
+      [...rule.exceptions, ...allowedEntries(rule)],
       rule.label,
       rule.fix,
       BLUEPRINT_FILE
@@ -898,9 +901,76 @@ export const freshness = (root, blueprint) =>
     'architecture.yaml renders'
   );
 
+const allowedEntries = (rule) => (rule.allowed ?? []).map((item) => item.entry);
+
+/**
+ * Every list that takes code out of a rule's reach, as `[name, entries]`: the
+ * skipped folders and endings, `outside`, and per rule (by id, which a
+ * renamed label keeps) its `exceptions`, `allowed`, free names and `unless`
+ * patterns.
+ */
+const exemptionLists = ({ files, outside, rules }) => [
+  ['skipped folders', files?.skip?.folders ?? []],
+  ['skipped endings', files?.skip?.endings ?? []],
+  ['outside', (outside ?? []).map((item) => item.path)],
+  ...(rules ?? []).flatMap((rule) => [
+    [`${rule.id} exceptions`, rule.exceptions ?? []],
+    [`${rule.id} allowed`, allowedEntries(rule)],
+    [`${rule.id} free`, rule.free ?? []],
+    [`${rule.id} unless`, (rule.unless ?? []).map((item) => item.pattern)],
+  ]),
+];
+
+/**
+ * The entries the `head` blueprint has in a list of exemptions that `base`
+ * does not, as `list: entry`. An entry moved from `exceptions` to `allowed`
+ * counts: staying for good is a decision too.
+ */
+export const grownLists = (base, head) => {
+  const before = new Map(exemptionLists(base));
+  return exemptionLists(head).flatMap(([name, entries]) =>
+    entries
+      .filter((entry) => !(before.get(name) ?? []).includes(entry))
+      .map((entry) => `${name}: ${entry}`)
+  );
+};
+
+/** `--grown-since <file>`: the lines to print and the exit code. */
+export const grownSince = (root, baseFile) => {
+  const head = loadBlueprint(root, { tree: false });
+  if (head.errors.length) return { lines: head.errors, code: 1 };
+  let base;
+  try {
+    base = load(readFileSync(baseFile, 'utf8'));
+  } catch (error) {
+    return {
+      lines: [`--grown-since: cannot read the earlier blueprint: ${error.message}`],
+      code: 1,
+    };
+  }
+  if (!isMapping(base))
+    return { lines: ['--grown-since: the earlier blueprint is not a mapping.'], code: 1 };
+  const grown = grownLists(base, head.blueprint);
+  return grown.length
+    ? {
+        lines: [
+          ...grown,
+          `\narchitecture: ${grown.length} new exemption(s) in ${BLUEPRINT_FILE}. Each one is a decision of the owner.`,
+        ],
+        code: 1,
+      }
+    : { lines: ['architecture: no list of exemptions grew.'], code: 0 };
+};
+
 // A symlink to this file runs it too.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const since = process.argv.indexOf('--grown-since');
+  if (since !== -1) {
+    const { lines, code } = grownSince(root, process.argv[since + 1] ?? '');
+    (code ? console.error : console.log)(lines.join('\n'));
+    process.exit(code);
+  }
   const write = process.argv.includes('--write');
   const loaded = loadBlueprint(root);
   if (loaded.errors.length) {
