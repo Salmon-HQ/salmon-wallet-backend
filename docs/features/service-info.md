@@ -13,9 +13,10 @@ flowchart TD
   n0(["GET /health, GET /status"])
   n1["src/routes/shared/info-router.js"]
   n2["src/controllers/shared/info-controller.js"]
+  n3["src/services/shared/health-service.js"]
   e2[/"500 server_error"/]
   r0(["written by health, status"])
-  n0 --> n1 --> n2
+  n0 --> n1 --> n2 --> n3
   n2 -.->|"Any other error."| e2
   n2 --> r0
 ```
@@ -30,7 +31,7 @@ flowchart TD
 | Networks | none (no trigger names a network) | check |
 | Availability | not region-gated | check |
 | Stage switch | none | check |
-| Files | `src/routes/shared/info-router.js` → `src/controllers/shared/info-controller.js` | check |
+| Files | `src/routes/shared/info-router.js` → `src/controllers/shared/info-controller.js` → `src/services/shared/health-service.js` | check |
 | Order of the files as the flow | as listed in Files | reviewer |
 | Response | written by the controller handler `health`, `status`, no resource file | check |
 | Provider choice | No outside provider is called. /health pings the stage's Redis database and answers with the result and the caller's IP as the API sees it. /status answers the package name and version, the build run, commit and stage from the environment, the time, and the caller's country from its IP in the country database packaged with the code (the IP is sent nowhere), with the database's build date. | reviewer |

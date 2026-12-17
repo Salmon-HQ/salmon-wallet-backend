@@ -381,7 +381,7 @@ const historyCacheParams = (query) => {
  * @param {() => Promise<Object>} load - loads and shapes the page.
  * @returns {Promise<Object>} what `load` resolves to.
  */
-const cachedFirstPage = (address, query, locals, load) =>
+const cachedFirstPage = async (address, query, locals, load) =>
   isFirstPageQuery(query)
     ? withCachedTransactionHistory(
         buildCacheKey('solana-transactions', address, historyCacheParams(query), locals),

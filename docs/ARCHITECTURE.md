@@ -399,8 +399,9 @@ controller: `helius-transaction-resource`'s signature is intentionally
 not decorator-compatible, and hoisting it would force the service to
 return raw provider payloads plus enrichment context through its public
 return shape. The first-page history cache
-(`withCachedTransactionHistory`) wraps decoration in the controller, so
-it stores the final post-shape payload under either arrangement — the
+(`withCachedTransactionHistory`, called by the service's
+`cachedFirstPage`) wraps the loader the controller passes, decoration
+included, so it stores the final post-shape payload under either arrangement — the
 layering, not the cache, is the constraint.
 
 ## Bitcoin slice

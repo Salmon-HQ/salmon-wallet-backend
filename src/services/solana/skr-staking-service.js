@@ -511,7 +511,7 @@ const STAKE_LOCK_MS = 10000;
  * @param {() => Promise<Object>} load - reads and shapes the position.
  * @returns {Promise<Object>} what `load` resolves to.
  */
-const cachedStake = (owner, locals, load) =>
+const cachedStake = async (owner, locals, load) =>
   withSingleFlight(getCacheKeyFor('skr_stake', 'owner', owner, locals), {
     ttl: STAKE_TTL_SECONDS,
     staleTtl: STAKE_STALE_TTL_SECONDS,
