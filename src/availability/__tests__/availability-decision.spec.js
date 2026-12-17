@@ -87,6 +87,10 @@ describe('availability-decision', () => {
     // Fail closed: a provider nobody described is screened, never waved through.
     it('screens for a provider the catalogue does not know', () => {
       expect(screenedBySalmon('a-new-provider')).toBe(true);
+      // Nor anything that is not exactly a described name.
+      for (const odd of ['', '0X', ' 0x', '__proto__', 'constructor', 0, false, ['0x'], {}]) {
+        expect(screenedBySalmon(odd)).toBe(true);
+      }
     });
 
     it('has nothing to screen where the row names no provider', () => {

@@ -18,8 +18,12 @@ const { rowsFor, REGULATED } = require('./availability-table');
  * @returns {boolean}
  */
 const screenedBySalmon = (provider) =>
-  Boolean(provider) &&
-  !(Object.hasOwn(SWAP_PROVIDERS, provider) && SWAP_PROVIDERS[provider].screensWallets === true);
+  provider != null &&
+  !(
+    typeof provider === 'string' &&
+    Object.hasOwn(SWAP_PROVIDERS, provider) &&
+    SWAP_PROVIDERS[provider].screensWallets === true
+  );
 
 /**
  * @param {object} table - a validated availability table.

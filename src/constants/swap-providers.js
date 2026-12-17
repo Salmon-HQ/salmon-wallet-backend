@@ -9,10 +9,10 @@
  * call (`powerup-gate`). Anything but `true` means Salmon screens, so a
  * provider added without this line is screened, never waved through.
  */
-const SWAP_PROVIDERS = {
+const SWAP_PROVIDERS = Object.freeze({
   // Jupiter leaves the screening to the integrator (its terms §7.3/§7.4).
-  jupiter: { screensWallets: false },
-  '0x': { screensWallets: true },
-};
+  jupiter: Object.freeze({ screensWallets: false }),
+  '0x': Object.freeze({ screensWallets: true }),
+});
 
 module.exports = { SWAP_PROVIDERS };
