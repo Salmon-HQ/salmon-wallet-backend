@@ -23,7 +23,7 @@ flowchart TD
   e5[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
   r0(["shaped by src/resources/solana/solana-skr-stake-resource.js"])
   n0 --> n1 --> n2 --> n3
-  n2 -.-> c0
+  n3 -.-> c0
   n3 --> s0
   n3 --> s1
   n2 -.->|"The network is not solana-mainnet."| e0

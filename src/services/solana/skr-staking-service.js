@@ -31,6 +31,7 @@ const {
   getFromCache,
   getManyFromCache,
   storeInCache,
+  withSingleFlight,
 } = require('../../infrastructure/cache/cache-helper');
 
 const STAKING_PROGRAM = 'SKRskrmtL83pcL4YqLWt6iPefDqwXQWHSw9S9vz94BZ';
@@ -493,8 +494,35 @@ const getSkrStake = async (owner, locals, now = Date.now()) => {
   };
 };
 
+// One read is about five Triton calls plus the owner's transactions; the
+// route's Cache-Control is 60 s, so the server keeps the same answer that
+// long, with one flight per owner and a stale copy while a refresh fails.
+const STAKE_TTL_SECONDS = 60;
+const STAKE_STALE_TTL_SECONDS = 600;
+const STAKE_LOCK_MS = 10000;
+
+/**
+ * Serves the owner's position from its cache entry and rebuilds it with
+ * `load` on a miss. The caller passes `load` because it shapes the position
+ * for its response, and the shaped position is what is kept.
+ *
+ * @param {string} owner - wallet.
+ * @param {Object} locals - Express `res.locals`.
+ * @param {() => Promise<Object>} load - reads and shapes the position.
+ * @returns {Promise<Object>} what `load` resolves to.
+ */
+const cachedStake = (owner, locals, load) =>
+  withSingleFlight(getCacheKeyFor('skr_stake', 'owner', owner, locals), {
+    ttl: STAKE_TTL_SECONDS,
+    staleTtl: STAKE_STALE_TTL_SECONDS,
+    lockMs: STAKE_LOCK_MS,
+    rebuild: load,
+    locals,
+  });
+
 module.exports = {
   getSkrStake,
+  cachedStake,
   recordSharePrice,
   payoutSchedule,
   decodeUserStake,

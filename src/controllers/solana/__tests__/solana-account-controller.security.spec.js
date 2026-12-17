@@ -13,7 +13,10 @@ jest.mock('../../../../packages/api-utils', () => ({
 jest.mock('../../../resources/solana/solana-transaction-resource', () =>
   jest.fn(async (data) => data)
 );
-jest.mock('../../../services/solana/solana-transaction-service');
+jest.mock('../../../services/solana/solana-transaction-service', () => ({
+  ...jest.requireActual('../../../services/solana/solana-transaction-service'),
+  getTransactions: jest.fn(),
+}));
 
 const fc = require('fast-check');
 const controller = require('../solana-account-controller');

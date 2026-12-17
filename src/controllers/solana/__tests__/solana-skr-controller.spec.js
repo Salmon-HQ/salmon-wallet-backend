@@ -1,6 +1,9 @@
 'use strict';
 
-jest.mock('../../../services/solana/skr-staking-service', () => ({ getSkrStake: jest.fn() }));
+jest.mock('../../../services/solana/skr-staking-service', () => ({
+  ...jest.requireActual('../../../services/solana/skr-staking-service'),
+  getSkrStake: jest.fn(),
+}));
 jest.mock('../../../resources/solana/solana-skr-stake-resource', () => (x) => ({ decorated: x }));
 jest.mock('../../../infrastructure/cache/cache-helper', () => ({
   withSingleFlight: jest.fn(),

@@ -29,6 +29,11 @@ const { RECEIVE } = require('../../constants/transaction-types');
 const { isNftTokenStandard } = require('../../constants/token-standards');
 const { SOL_ADDRESS } = require('../../constants/solana-constants');
 const { toOrigin, toSafeError } = require('../../infrastructure/log-redaction');
+const {
+  buildCacheKey,
+  isFirstPageQuery,
+  withCachedTransactionHistory,
+} = require('../../infrastructure/cache/transaction-history-cache');
 
 const COMMITMENT = 'confirmed';
 // Integer 1, never the string "1": opts this reader into v1 (4096-byte)
@@ -343,4 +348,45 @@ const getTransactions = (address, filters, locals) => {
   });
 };
 
-module.exports = { getTransactions };
+/**
+ * What a first-page history answer depends on, in one spelling per value.
+ * The route is anonymous and a cache miss is a paid provider call, so the
+ * cache key is built from this and never from the raw query: a parameter the
+ * service does not read, or a second spelling of one it does (`010`, `TRUE`),
+ * would otherwise mint a fresh key on every request.
+ *
+ * Mirrors `getTransactions`: the page size is read with
+ * `parseInt` and no path serves under 1 or over 100; `includeSpam` is on only
+ * for `true`.
+ *
+ * @param {object} query - the request's query.
+ * @returns {{pageSize: number|null, includeSpam: boolean}}
+ */
+const historyCacheParams = (query) => {
+  const pageSize = parseInt(query.pageSize, 10);
+  return {
+    pageSize: Number.isNaN(pageSize) ? null : Math.min(Math.max(pageSize, 1), 100),
+    includeSpam: String(query.includeSpam).toLowerCase() === 'true',
+  };
+};
+
+/**
+ * Serves a first page from the short history cache and loads any later page.
+ * The caller passes `load` because it shapes the page for its response, and
+ * the shaped page is what is kept.
+ *
+ * @param {string} address
+ * @param {object} query - the request's query.
+ * @param {Object} locals
+ * @param {() => Promise<Object>} load - loads and shapes the page.
+ * @returns {Promise<Object>} what `load` resolves to.
+ */
+const cachedFirstPage = (address, query, locals, load) =>
+  isFirstPageQuery(query)
+    ? withCachedTransactionHistory(
+        buildCacheKey('solana-transactions', address, historyCacheParams(query), locals),
+        load
+      )
+    : load();
+
+module.exports = { getTransactions, cachedFirstPage };
