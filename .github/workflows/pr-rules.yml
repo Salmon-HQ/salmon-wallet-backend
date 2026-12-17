@@ -38,6 +38,30 @@ jobs:
             perf
             ci
 
+  # docs/REVIEW-CRITERIA.md: every pull request says what its clean-context
+  # review found. The description reaches the shell only as an environment
+  # variable, matched as text.
+  review-verdict:
+    name: clean-context review verdict
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.base.ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: The description has the heading and a verdict
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Without the template's comments, and a placeholder in angle brackets is no verdict.
+          shown="$(perl -0pe 's/<!--.*?-->//gs' <<<"$BODY")"
+          if ! grep -qx '## Clean-context review[[:space:]]*' <<<"$shown" ||
+            ! grep -qE '^Verdict:[[:space:]]*[^[:space:]<]' <<<"$shown"; then
+            echo "::error::The description needs a '## Clean-context review' section with a 'Verdict:' line. See docs/REVIEW-CRITERIA.md."
+            exit 1
+          fi
+
   release-source:
     name: main takes PRs from staging
     if: github.event.pull_request.base.ref == 'main'
