@@ -48,7 +48,6 @@ onFailure:
       - nft_not_found
     path:
       - src/services/solana/solana-nft-service.js
-      - src/repositories/solana/solana-nft-repository.js
       - src/services/solana/providers/index.js
       - src/services/solana/providers/triton-provider.js
   - when: The token has decimals above zero or the index calls it fungible (USDC, for example), or its kind is one no builder handles (a programmable edition, a Metaplex Core asset).
