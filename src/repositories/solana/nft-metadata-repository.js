@@ -33,7 +33,11 @@ const { mappedIpv4 } = require('../../infrastructure/dapp-url-guard');
 const https = require('https');
 const nodeHttp = require('http');
 
-const { getCacheKey, getFromCache, storeInCache } = require('../helper');
+const {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const FETCH_TIMEOUT_MS = 3000;
 const MAX_BYTES = 512 * 1024;

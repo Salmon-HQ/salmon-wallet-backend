@@ -47,7 +47,7 @@ cache:
   what: Each NFT's off-chain document, by its address, never by owner. A document at a content-addressed location (IPFS on that gateway, an Arweave transaction) is kept 30 days, any other one day, and a failed fetch one hour so a dead link is not retried on every request. The same store keeps Phantom's blocklist for one day. The list of what an owner holds is not cached.
   where: The stage's Redis database, shared by every instance.
   ttlSeconds: 86400
-  file: src/repositories/helper.js
+  file: src/infrastructure/cache/cache-helper.js
 onFailure:
   - when: The publicKey query parameter is missing or is not a Solana address.
     outcome: The request is answered 400 before any outside call.

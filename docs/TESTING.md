@@ -452,7 +452,7 @@ Match the test to the layer that owns the behavior — one focused suite beats a
 
 ### Hard rules
 
-1. **Unit tests are hermetic.** No network, no Redis, no real `.env`. `jest.mock` axios and `repositories/data-source` wherever the module under test can reach them. CI runs `test:unit` with dummy env values — a test that needs a real key is misnamed.
+1. **Unit tests are hermetic.** No network, no Redis, no real `.env`. `jest.mock` axios and `infrastructure/data-source` wherever the module under test can reach them. CI runs `test:unit` with dummy env values — a test that needs a real key is misnamed.
 2. **A suite that touches a live service is `*.integration.spec.js`** — enforced by the naming split. If it only needs docker-compose services (Redis), it can join the hermetic set in the PR gate; if it hits a provider, it runs in the nightly and MUST probe first: hit the provider directly (raw axios, not through the code under test) and skip with a logged reason when unreachable or unauthenticated. Never guard with `expect(process.env.X).toBeDefined()` — `jest.setup.js` injects dummies that satisfy it.
 3. **A test that cannot fail is worse than no test.** No `typeof x === 'function'` placeholders, no try/catch that accepts both outcomes, no asserting a mock returns the mock, no restating a lookup table. If you cannot make it fail by breaking the code, delete it.
 4. **Bug fixes ship with the regression test that fails on the old code.** Same PR, same commit if possible.

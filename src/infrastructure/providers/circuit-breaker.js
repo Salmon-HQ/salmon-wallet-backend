@@ -15,7 +15,7 @@
  * in-process store; `BREAKER_DISABLED=true` bypasses everything.
  */
 
-const { redis } = require('../../repositories/data-source');
+const { redis } = require('../data-source');
 const { MemoryStore } = require('./memory-store');
 
 const memory = new MemoryStore();

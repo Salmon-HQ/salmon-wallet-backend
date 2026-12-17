@@ -23,7 +23,7 @@
 const { platformOf } = require('../availability/platform');
 const { countryOfRequest } = require('../availability/country-resolver');
 const { loadTable } = require('../availability/availability-table');
-const { decide, SCREENED_BY_SALMON } = require('../availability/availability-service');
+const { decide, SCREENED_BY_SALMON } = require('../availability/availability-decision');
 const { isListed } = require('../services/shared/sanctions-service');
 const { isValidSolanaAddress } = require('../utils/solana-address');
 

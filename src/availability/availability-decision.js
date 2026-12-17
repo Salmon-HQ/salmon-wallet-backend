@@ -7,7 +7,6 @@
  * stored.
  */
 
-const catalog = require('../services/solana/powerups/powerup-catalog-service');
 const { rowsFor, REGULATED } = require('./availability-table');
 
 /** Providers that do not screen wallets themselves, so Salmon screens (Jupiter §7.3/§7.4). */
@@ -46,15 +45,4 @@ const decide = (table, capability, platform, country) => {
   return provider ? { enabled: true, provider } : { enabled: true };
 };
 
-/**
- * The catalogue's `[{ id, enabled, reason? }]` for `networkId` with this
- * caller's decision merged into every enabled entry.
- */
-const listFor = (table, networkId, platform, country) =>
-  catalog
-    .listFor(networkId)
-    .map((entry) =>
-      entry.enabled ? { id: entry.id, ...decide(table, entry.id, platform, country) } : entry
-    );
-
-module.exports = { decide, listFor, SCREENED_BY_SALMON };
+module.exports = { decide, SCREENED_BY_SALMON };

@@ -20,7 +20,7 @@ jest.mock('../../services/solana/skr-staking-service', () => ({
   recordSharePrice: jest.fn().mockResolvedValue(1151142678n),
 }));
 
-jest.mock('../../repositories/data-source', () => ({
+jest.mock('../../infrastructure/data-source', () => ({
   redis: {
     quit: jest.fn().mockResolvedValue(undefined),
   },

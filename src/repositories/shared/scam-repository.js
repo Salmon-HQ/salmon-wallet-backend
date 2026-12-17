@@ -6,7 +6,11 @@
  * this to spare upstream GitHub on every wallet asset render.
  */
 
-const { getCacheKey, getFromCache, storeInCache } = require('../helper');
+const {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const ttl = 86400; // 1 day
 

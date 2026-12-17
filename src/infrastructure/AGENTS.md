@@ -21,6 +21,8 @@
   catalog plus, for Solana, the node URL the server calls (Triton when
   configured). `multinetwork`, the chain mounts in `src/index.js` and the
   jobs resolve a request's network from here.
+- `data-source.js` — the Redis client every cache, limiter and breaker
+  shares.
 - `log-redaction.js` — keeps provider credentials out of CloudWatch:
   `toSafeError(error)` (message/code/status/method/origin — log this,
   never a caught error object, because an axios error carries the request
@@ -38,8 +40,7 @@
   `storeManyInCache` (MULTI) and `withSingleFlight` (SET NX lock, fresh
   `key` + `key:stale` copy, stale served while one caller rebuilds or when
   the rebuild fails), `transaction-history-cache.js`, `price-cache.js`).
-  `src/repositories/helper.js` re-exports `cache-helper.js` for the
-  repository layer. Resolve many keys with the batched helpers, never in a
+  Repositories require `cache-helper.js` directly. Resolve many keys with the batched helpers, never in a
   per-key loop.
 - `providers/` — the one door to every upstream provider.
   `provider-client.js#providerCall(name, fn, { locals, environment,

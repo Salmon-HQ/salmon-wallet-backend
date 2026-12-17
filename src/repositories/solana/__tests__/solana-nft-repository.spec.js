@@ -1,12 +1,12 @@
 'use strict';
 
-jest.mock('../../helper', () => ({
+jest.mock('../../../infrastructure/cache/cache-helper', () => ({
   getCacheKeyFor: jest.fn(() => 'cache-key'),
   getFromCache: jest.fn(),
   storeInCache: jest.fn(),
 }));
 
-const helper = require('../../helper');
+const helper = require('../../../infrastructure/cache/cache-helper');
 const repository = require('../solana-nft-repository');
 
 describe('solana-nft-repository', () => {

@@ -1,13 +1,13 @@
 'use strict';
 
-jest.mock('../../repositories/data-source', () => ({
+jest.mock('../../infrastructure/data-source', () => ({
   redis: {
     incr: jest.fn(),
     sendCommand: jest.fn(),
   },
 }));
 
-const { redis } = require('../../repositories/data-source');
+const { redis } = require('../../infrastructure/data-source');
 const rateLimit = require('../rate-limit');
 
 const buildReq = (overrides = {}) => ({

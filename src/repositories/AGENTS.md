@@ -12,12 +12,9 @@ Mirrors the `src/services/` layout:
 - `shared/` — chain-agnostic repositories that back services in
   `src/services/shared/`: `coingecko`, `scam`, `trustwallet`.
 - `solana/` — Solana-specific repositories.
-- `data-source.js`, `helper.js`, `index.js` at the root are shared
-  infrastructure consumed by every slice. `helper.js` is a re-export
-  facade over the cache primitives in
-  `src/infrastructure/cache/cache-helper.js`. The first two are listed
-  exceptions to the file-name rule (`docs/ARCHITECTURE-RULES.md`): every
-  other file here ends in `-repository`.
+- Every file here ends in `-repository`. The Redis client and the cache
+  primitives repositories use live in `src/infrastructure`
+  (`data-source.js`, `cache/cache-helper.js`).
 
 Add a new chain-specific repository under `src/repositories/<chain>/`
 when its service slice grows persistence concerns.

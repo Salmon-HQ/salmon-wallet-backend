@@ -16,9 +16,6 @@ jest.mock('../../../../packages/api-utils', () => ({
 jest.mock('../../../../packages/middleware', () => ({
   cacheControl: jest.fn((value) => ({ type: 'cacheControl', value })),
 }));
-jest.mock('../../shared/network-route-path', () => ({
-  networkPath: jest.fn(() => ':networkId'),
-}));
 jest.mock('../../../controllers/multichain/account-controller', () => ({
   showBalance: 'showBalance',
 }));
