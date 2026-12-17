@@ -291,15 +291,6 @@ const estimateFeeAmount = ({ side, amountIn, amountOut, bps }) => {
 };
 
 /**
- * Build an unsigned swap transaction.
- *
- * @param {Object} params - validated by the controller: `inputMint`, `outputMint`,
- *   `amount` (base units), `publicKey` (taker), `slippageBps`.
- * @param {Object} locals - request locals (`network.config.nodeUrl`).
- * @returns {Promise<Object>} build result; `solana-swap-build-resource` shapes it
- *   together with `reviewData`.
- */
-/**
  * Refuse Token-2022 mints the router cannot trade (transfer fee, transfer
  * hook, non-transferable) before spending a provider call.
  * @throws {SolanaSwapError} 422 token_not_supported
@@ -354,6 +345,15 @@ const assertBalances = ({ built, watched, inputMint, amount, publicKey, provider
   }
 };
 
+/**
+ * Build an unsigned swap transaction.
+ *
+ * @param {Object} params - validated by the controller: `inputMint`, `outputMint`,
+ *   `amount` (base units), `publicKey` (taker), `slippageBps`.
+ * @param {Object} locals - request locals (`network.config.nodeUrl`).
+ * @returns {Promise<Object>} build result; `solana-swap-build-resource` shapes it
+ *   together with `reviewData`.
+ */
 const build = async ({ inputMint, outputMint, amount, publicKey, slippageBps }, locals) => {
   const adapter = resolveAdapter(locals);
   await assertRoutable([inputMint, outputMint], locals);

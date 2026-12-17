@@ -109,6 +109,7 @@ describe('solana-ft-controller', () => {
         error_description: 'Powerup swap is not available on solana-mainnet',
       });
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
     });
 
     it('rejects missing required params before any service call', async () => {
@@ -120,6 +121,7 @@ describe('solana-ft-controller', () => {
         error_description: 'Missing required query params: outputMint, publicKey',
       });
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
     });
 
     it('validateSwapQuery rejects an invalid address and identical mints, and passes a sound query', async () => {
@@ -137,6 +139,7 @@ describe('solana-ft-controller', () => {
       );
 
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
 
       const next = jest.fn();
       controller.validateSwapQuery({ query }, createRes(), next);
@@ -169,6 +172,7 @@ describe('solana-ft-controller', () => {
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({ error: 'unknown_mint', error_description: 'x' });
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
     });
 
     it('builds with the resolved amount/slippage, never forwarding fee params from the query', async () => {
