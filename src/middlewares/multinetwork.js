@@ -1,6 +1,6 @@
 'use strict';
 
-const NETWORKS = require('../constants/networks');
+const NETWORKS = require('../infrastructure/networks');
 
 /**
  * Express middleware factory that resolves `req.params.networkId` into
