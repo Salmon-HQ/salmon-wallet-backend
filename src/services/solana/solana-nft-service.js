@@ -14,6 +14,7 @@
  */
 
 const repository = require('../../repositories/solana/solana-nft-repository');
+const solanaProvider = require('./providers');
 const metadataHydrator = require('./nft-metadata-hydrator');
 const spamDetector = require('../../resources/solana/nft-spam-detector');
 const burnService = require('./burn-service');
@@ -107,7 +108,7 @@ const isMasterEditionToken = (nft) => {
  * @returns {Promise<{data: Array<Object>, meta: Object}>}
  */
 const list = async ({ publicKey, noCache, limit, offset }, locals) => {
-  const page = await repository.findByOwner(
+  const page = await solanaProvider.getNftsByOwner(
     publicKey,
     { cache: noCache == 'false', limit, offset },
     locals
@@ -158,13 +159,29 @@ const filterSpam = (decoratedNfts, includeSpam = false) => {
 };
 
 /**
+ * NFT by mint address, cache-first: on a miss it reads the provider (DAS
+ * `getAsset`) and caches what the provider returns.
+ * @param {string} mintAddress
+ * @param {Object} locals
+ * @returns {Promise<Object|null>} `null` when the asset cannot be resolved.
+ */
+const findByAddress = async (mintAddress, locals) => {
+  const cached = await repository.getByAddress(mintAddress, locals);
+  if (cached) return cached;
+
+  const nft = await solanaProvider.getNftByMint(mintAddress, locals);
+  if (nft) await repository.saveByAddress(mintAddress, nft, locals);
+  return nft;
+};
+
+/**
  * Look up a single NFT by mint address.
  * @param {string} mintAddress
  * @param {Object} locals
  * @returns {Promise<Object|null>}
  */
 const find = async (mintAddress, locals) => {
-  const nft = await repository.findByAddress(mintAddress, locals);
+  const nft = await findByAddress(mintAddress, locals);
   if (!nft) return nft;
 
   return metadataHydrator.hydrate(nft, locals);
@@ -214,7 +231,7 @@ const assertOwnership = (nft, owner, ErrorClass, action) => {
  * @returns {Promise<Object>} Serialized burn transaction.
  */
 const createBurnTransaction = async (mintAddress, owner, locals) => {
-  const nft = await repository.findFromSourceWithMint(mintAddress, locals);
+  const nft = await solanaProvider.getNftByMint(mintAddress, locals);
   if (!nft) {
     throw new SolanaNftNotFoundError(mintAddress);
   }
@@ -265,7 +282,7 @@ const createBurnTransaction = async (mintAddress, owner, locals) => {
  * @throws {SolanaNftNotFoundError} If the mint is unknown to the indexer.
  */
 const createTransferTransaction = async (mintAddress, owner, destination, locals) => {
-  const nft = await repository.findFromSourceWithMint(mintAddress, locals);
+  const nft = await solanaProvider.getNftByMint(mintAddress, locals);
   if (!nft) {
     throw new SolanaNftNotFoundError(mintAddress);
   }

@@ -63,9 +63,8 @@ Side areas, outside the flow: `resources`, `constants`.
 
 Any other area may be required.
 
-Exceptions (3): Requires that break the rule today.
+Exceptions (2): Requires that break the rule today.
 
-- `src/repositories/solana/solana-nft-repository.js -> src/services/solana/providers/index.js`
 - `src/resources/solana/solana-swap-build-resource.js -> src/services/shared/coingecko-service.js`
 - `src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js`
 

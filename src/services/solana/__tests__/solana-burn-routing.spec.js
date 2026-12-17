@@ -1,5 +1,6 @@
 'use strict';
 
+const provider = require('../providers');
 const repository = require('../../../repositories/solana/solana-nft-repository');
 const burnService = require('../burn-service');
 const addressService = require('../solana-address-service');
@@ -10,6 +11,11 @@ const {
 } = require('../solana-nft-burn-errors');
 
 jest.mock('../../../repositories/solana/solana-nft-repository');
+jest.mock('../providers', () => ({
+  ...jest.requireActual('../providers'),
+  getNftsByOwner: jest.fn(),
+  getNftByMint: jest.fn(),
+}));
 jest.mock('../burn-service', () => ({
   burnMasterEditionTransaction: jest.fn(),
   burnEditionsTransaction: jest.fn(),
@@ -17,6 +23,9 @@ jest.mock('../burn-service', () => ({
   burnCompressedNftTransaction: jest.fn(),
 }));
 jest.mock('../solana-address-service');
+
+// Burn and transfer read the asset fresh from the provider, never from the cache.
+afterEach(() => expect(repository.getByAddress).not.toHaveBeenCalled());
 
 describe('solana burn routing', () => {
   const locals = {
@@ -32,7 +41,7 @@ describe('solana burn routing', () => {
   });
 
   test('throws not found when the NFT does not exist', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue(null);
+    provider.getNftByMint.mockResolvedValue(null);
 
     await expect(
       service.createBurnTransaction('missing-mint', 'owner-address', locals)
@@ -45,7 +54,7 @@ describe('solana burn routing', () => {
     ['burn', () => service.createBurnTransaction('mint', 'owner-address', locals)],
     ['transfer', () => service.createTransferTransaction('mint', 'owner-address', 'dest', locals)],
   ])('refuses to %s an NFT someone else holds with nft_not_owned', async (_action, run) => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       owner: 'someone-else',
@@ -56,7 +65,7 @@ describe('solana burn routing', () => {
   });
 
   test('routes compressed NFTs to the compressed burn service', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: true,
       edition: { isOriginal: true },
@@ -74,7 +83,7 @@ describe('solana burn routing', () => {
   });
 
   test('routes programmable NFTs to burnV1 handling', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'ProgrammableNonFungible',
       compressed: false,
       edition: { isOriginal: true },
@@ -92,7 +101,7 @@ describe('solana burn routing', () => {
   });
 
   test('routes printed editions to SPL burn + close', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT_Edition',
       compressed: false,
       edition: { isOriginal: false },
@@ -116,7 +125,7 @@ describe('solana burn routing', () => {
   });
 
   test('routes original legacy NFTs to master edition burn', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'NonFungible',
       compressed: false,
       edition: { isOriginal: true },
@@ -134,7 +143,7 @@ describe('solana burn routing', () => {
   });
 
   test('throws for unsupported token standards', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'SemiFungible',
       compressed: false,
       edition: null,
@@ -168,7 +177,7 @@ describe('fungible-token guard', () => {
   };
 
   test('refuses to build a burn transaction for a fungible mint', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue(usdcLikeAsset);
+    provider.getNftByMint.mockResolvedValue(usdcLikeAsset);
 
     await expect(
       service.createBurnTransaction('usdc-mint', 'owner-address', locals)
@@ -184,7 +193,7 @@ describe('fungible-token guard', () => {
     ['FungibleToken', { tokenStandard: 'FungibleToken', decimals: 0 }],
     ['FungibleAsset', { tokenStandard: 'FungibleAsset', decimals: 0 }],
   ])('refuses to burn a %s even when decimals are 0', async (_label, overrides) => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       compressed: false,
       edition: { isOriginal: false },
       ...overrides,
@@ -197,7 +206,7 @@ describe('fungible-token guard', () => {
   });
 
   test('still burns a real print edition (decimals 0, non-fungible interface)', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: false },
@@ -213,7 +222,7 @@ describe('fungible-token guard', () => {
   });
 
   test('an asset with unknown decimals still routes normally', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: true },
@@ -234,7 +243,7 @@ describe('transfer routing', () => {
   });
 
   it('rejects a Metaplex Core asset instead of letting transferV1 fail', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'MplCoreAsset',
       compressed: false,
       decimals: 0,
@@ -255,7 +264,7 @@ describe('ownership check', () => {
   });
 
   it('refuses to build a print-edition burn for someone who does not own it', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: false },
@@ -273,7 +282,7 @@ describe('ownership check', () => {
   });
 
   it('refuses a transfer requested by a non-owner', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       decimals: 0,
@@ -286,7 +295,7 @@ describe('ownership check', () => {
   });
 
   it('still builds when the caller is the owner', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: false },
@@ -302,7 +311,7 @@ describe('ownership check', () => {
   });
 
   it('does not block when the indexer reports no owner', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: true },

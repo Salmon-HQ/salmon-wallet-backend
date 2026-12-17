@@ -15,9 +15,8 @@ flowchart TD
   n2["src/controllers/solana/solana-nft-controller.js"]
   n3["src/services/solana/solana-nft-service.js"]
   n4["src/services/solana/nft-transfer-service.js"]
-  n5["src/repositories/solana/solana-nft-repository.js"]
-  n6["src/services/solana/providers/index.js"]
-  n7["src/services/solana/providers/triton-provider.js"]
+  n5["src/services/solana/providers/index.js"]
+  n6["src/services/solana/providers/triton-provider.js"]
   s0{{"Triton One (asset index)"}}
   s1{{"Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)"}}
   s2{{"Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client"}}
@@ -33,10 +32,9 @@ flowchart TD
   n0 --> n1 --> n2 --> n3 --> n4
   n3 -.->|"The asset index has no such asset, answers with an error instead of a result, or the network has no asset index (testnet)."| n5
   n5 --> n6
-  n6 --> n7
-  n7 --> s0
+  n6 --> s0
   n4 --> s1
-  n7 --> s1
+  n6 --> s1
   n4 --> s2
   n2 -.->|"The owner or destination query parameter is missing, or the owner, the destination or the mint is not a Solana address."| e0
   n2 -.->|"The asset index has no such asset, answers with an error instead of a result, or the network has no asset index (testnet)."| e1
