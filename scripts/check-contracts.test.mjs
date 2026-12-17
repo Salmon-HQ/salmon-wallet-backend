@@ -1344,10 +1344,32 @@ test('index.json lists each contract with its triggers and parties, and the unco
       networks: ['solana-mainnet'],
       triggers: ['GET /v1/thing/{id}'],
       parties: ['Alpha'],
+      errors: [{ status: 500, code: 'server_error' }],
     },
   ]);
   assert.deepEqual(index.uncovered, ['GET /v1/thing/{id}/history']);
   assert.ok(files.get('docs/features/index.json').endsWith('}\n'));
+});
+
+test("index.json lists a contract's error codes by status, then by code", () => {
+  const errors = [
+    { status: 503, code: 'upstream_unavailable' },
+    { status: 400, code: 'bad_request' },
+    { status: 503, code: 'request_budget_exhausted' },
+  ];
+  const files = render(repo({}, { [CONTRACT_PATH]: contract({ errors }) }), []);
+  const [feature] = JSON.parse(files.get('docs/features/index.json')).features;
+  assert.deepEqual(feature.errors, [
+    { status: 400, code: 'bad_request' },
+    { status: 503, code: 'request_budget_exhausted' },
+    { status: 503, code: 'upstream_unavailable' },
+  ]);
+});
+
+test('index.json gives a contract with no error an empty list', () => {
+  const files = render(repo({}, { [CONTRACT_PATH]: contract({ errors: [] }) }), []);
+  const [feature] = JSON.parse(files.get('docs/features/index.json')).features;
+  assert.deepEqual(feature.errors, []);
 });
 
 test('a hand-edited index.json differs from what the contracts render', () => {
