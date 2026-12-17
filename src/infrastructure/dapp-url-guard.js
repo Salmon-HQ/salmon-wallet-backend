@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * SSRF guard for the dApp metadata fetcher.
+ * SSRF guard for every fetch of a URL someone else chose: the dApp metadata
+ * fetcher uses all of it, the NFT metadata fetch uses `isBlockedAddress`.
  *
  * `GET /v1/dapp/metadata` fetches a URL supplied by an unauthenticated caller,
  * so without a guard the Lambda is a general-purpose HTTP client for whoever
@@ -31,17 +32,18 @@ class DappUrlError extends Error {
 /**
  * IPv4 ranges that must never be fetched: unspecified, private, shared CGNAT,
  * loopback, link-local (which covers cloud metadata at 169.254.169.254),
- * IETF protocol assignments, benchmarking, multicast and reserved.
- * Each entry is `[firstOctet, predicate]` for a cheap lookup.
+ * IETF protocol assignments, documentation (192.0.2.0/24), benchmarking,
+ * multicast and reserved.
  */
 const isBlockedIpv4 = (address) => {
-  const [a, b] = address.split('.').map(Number);
+  const [a, b, c] = address.split('.').map(Number);
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 100 && b >= 64 && b <= 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 192 && b === 0) return true;
+  // Only the two reserved /24s: the rest of 192.0.0.0/16 is public hosting.
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
   if (a === 198 && (b === 18 || b === 19)) return true;
   return a >= 224;
 };
@@ -186,4 +188,4 @@ const assertFetchableUrl = async (rawUrl) => {
   return { url, address, family };
 };
 
-module.exports = { assertFetchableUrl, isBlockedAddress, mappedIpv4, DappUrlError };
+module.exports = { assertFetchableUrl, isBlockedAddress, DappUrlError };

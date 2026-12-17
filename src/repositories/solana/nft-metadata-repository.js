@@ -14,8 +14,8 @@
  * SECURITY: the URI is attacker-controlled. Anyone can mint an NFT whose
  * `json_uri` points at an internal address, which would turn this into an SSRF
  * pivot (`169.254.169.254` is the cloud instance-metadata endpoint). Every
- * connection therefore resolves through `guardedLookup`, which refuses private,
- * loopback, and link-local addresses. Because the guard sits in the agent's DNS
+ * connection therefore resolves through `guardedLookup`, which refuses every
+ * address `isBlockedAddress` (`infrastructure/dapp-url-guard`) refuses. Because the guard sits in the agent's DNS
  * lookup rather than in a URL check, it also covers redirect hops and defeats
  * DNS rebinding — the IP we validate is the IP we connect to.
  *
@@ -29,7 +29,7 @@ const http = require('axios');
 const crypto = require('crypto');
 const dns = require('dns');
 const net = require('net');
-const { mappedIpv4 } = require('../../infrastructure/dapp-url-guard');
+const { isBlockedAddress } = require('../../infrastructure/dapp-url-guard');
 const https = require('https');
 const nodeHttp = require('http');
 
@@ -86,47 +86,6 @@ const MAX_DESCRIPTION_CHARS = 2000;
 const MAX_ATTRIBUTES = 50;
 const MAX_STORED_BYTES = 16 * 1024;
 
-/**
- * True for addresses no outbound NFT-metadata fetch has any business reaching:
- * loopback, private ranges, CGNAT, IETF protocol assignments (192.0.0.0/24),
- * benchmarking (198.18.0.0/15), multicast, IPv6 link-local (fe80::/10), and —
- * the one that matters most — the 169.254.0.0/16 link-local block that hosts
- * cloud instance metadata.
- *
- * Anything that is not a parseable IP is refused as well, so a lookup returning
- * something unexpected fails closed.
- */
-const isBlockedIp = (ip) => {
-  const version = net.isIP(ip);
-
-  if (version === 4) {
-    const [a, b, c] = ip.split('.').map(Number);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 192 && b === 0 && c === 0) return true;
-    if (a === 198 && (b === 18 || b === 19)) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    if (a >= 224) return true;
-    return false;
-  }
-
-  if (version === 6) {
-    const normalized = ip.toLowerCase();
-    if (normalized === '::' || normalized === '::1') return true;
-    if (/^fe[89ab]/.test(normalized)) return true;
-    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-
-    // Either spelling: a resolver may answer `::ffff:a9fe:a9fe` for the
-    // metadata address, which a dotted-only match lets through.
-    const mapped = mappedIpv4(normalized);
-    return mapped ? isBlockedIp(mapped) : false;
-  }
-
-  return true;
-};
-
 const guardedLookup = (hostname, options, callback) => {
   const done = typeof options === 'function' ? options : callback;
   const lookupOptions = typeof options === 'function' ? {} : options;
@@ -135,9 +94,10 @@ const guardedLookup = (hostname, options, callback) => {
     if (error) return done(error);
 
     const resolved = Array.isArray(address) ? address : [{ address, family }];
-    const blocked = resolved.find((entry) => isBlockedIp(entry.address));
-    if (blocked) {
-      const denied = new Error(`Refusing to fetch NFT metadata from ${blocked.address}`);
+    const blocked = resolved.find((entry) => isBlockedAddress(entry.address));
+    // No address at all is refused too: `net` throws on an empty answer.
+    if (blocked || resolved.length === 0) {
+      const denied = new Error(`Refusing to fetch NFT metadata from ${blocked?.address}`);
       denied.code = 'BLOCKED_ADDRESS';
       return done(denied);
     }
@@ -301,7 +261,6 @@ const getOffchainMetadata = async (url, locals, signal) => {
 module.exports = {
   getOffchainMetadata,
   __testing: {
-    isBlockedIp,
     guardedLookup,
     asMetadataObject,
     FETCH_TIMEOUT_MS,
