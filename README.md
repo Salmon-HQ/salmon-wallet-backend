@@ -77,7 +77,7 @@ Production deploys are tag-triggered via CI (GitHub Actions + OIDC, no long-live
 
 - [`docs/openapi.yaml`](./docs/openapi.yaml) — OpenAPI 3.0 reference for the public HTTP API.
 - [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — layered architecture, Solana slice, package ownership.
-- [`docs/ARCHITECTURE-RULES.md`](./docs/ARCHITECTURE-RULES.md) — generated layer rules and the places that break them today.
+- [`docs/ARCHITECTURE-RULES.md`](./docs/ARCHITECTURE-RULES.md) — generated layer and file-name rules and the places that break them today.
 - [`docs/TESTING.md`](./docs/TESTING.md) — running tests locally and in Docker.
 - [`docs/DEPLOY.md`](./docs/DEPLOY.md) — CI/CD deploy model, SSM secrets, local setup.
 - [`docs/ANALYTICS.md`](./docs/ANALYTICS.md) — anonymous usage-analytics ingest (`POST /v1/events`) and the GA4 sink.

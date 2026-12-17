@@ -93,7 +93,7 @@ is build-only (`GET /powerups/{id}/build`): the wallet's Apple
 
 - Any new behavior should come with tests at the nearest meaningful layer.
 - A security fix lands with a `*.security.spec.js` abuse case that fails without it (`docs/TESTING.md`, "Security specs"); `npm run test:security` runs that suite alone.
-- Before moving or rewriting logic that works, pin what it does with a test at the edge that stays (the HTTP response, the function's output): find the test that already does, or write it and see it pass on the old code. Then change the code, and keep that test's expectations as they were. A change that needs those expectations edited is a behavior change, not a refactor.
+- Before moving or rewriting logic that works, pin what it does with a test at the edge that stays (the HTTP response, the function's output): find the test that already does, or write it and see it pass on the old code. Then change the code and keep what that test expects of the result. Which collaborator a test replaces with a double may change when the logic moves; what the result must be may not: a change that needs it edited is a behavior change, not a refactor.
 - After changing behavior, rerun the targeted backend tests for the touched area.
 - If the touched endpoint is consumed by `../salmon-wallet-frontend`, verify the most relevant frontend client or tests too.
 - Prefer service/resource/controller tests over broad full-suite runs unless the change radius requires more.

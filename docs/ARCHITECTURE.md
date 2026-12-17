@@ -14,7 +14,7 @@ Services with no chain affinity (CoinGecko, network catalog /
 capabilities, dapp metadata, scam list, Trustwallet) live in `shared/`
 inside each layer.
 
-Layers, their order and what each may not require:
+Layers, their order, what each may not require and how files are named in each:
 [docs/ARCHITECTURE-RULES.md](./ARCHITECTURE-RULES.md), generated from
 `architecture.yaml`.
 

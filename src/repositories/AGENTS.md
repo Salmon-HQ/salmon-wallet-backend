@@ -15,7 +15,9 @@ Mirrors the `src/services/` layout:
 - `data-source.js`, `helper.js`, `index.js` at the root are shared
   infrastructure consumed by every slice. `helper.js` is a re-export
   facade over the cache primitives in
-  `src/infrastructure/cache/cache-helper.js`.
+  `src/infrastructure/cache/cache-helper.js`. The first two are listed
+  exceptions to the file-name rule (`docs/ARCHITECTURE-RULES.md`): every
+  other file here ends in `-repository`.
 
 Add a new chain-specific repository under `src/repositories/<chain>/`
 when its service slice grows persistence concerns.

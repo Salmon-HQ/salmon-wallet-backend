@@ -369,13 +369,87 @@ test('names format: endings and every name areas, and an ending is text that is 
   starts(errorsOf({ every: ['routes'] }), 'architecture.yaml rules.names.every');
   starts(errorsOf({ every: 'controllers' }), 'architecture.yaml rules.names.every');
   starts(errorsOf({ free: [7] }), 'architecture.yaml rules.names.free');
+  starts(errorsOf({ free: [''] }), 'architecture.yaml rules.names.free');
+  starts(errorsOf({ free: ['index', 'index'] }), 'architecture.yaml rules.names.free');
+  starts(
+    errorsOf({ every: ['controllers', 'controllers'] }),
+    'architecture.yaml rules.names.every'
+  );
+  starts(errorsOf({ endings: null }), 'architecture.yaml rules.names.endings');
+  starts(
+    errorsOf({ endings: { services: ' -service' } }),
+    'architecture.yaml rules.names.endings.services'
+  );
+  starts(
+    errorsOf({ endings: { services: '-a`b' } }),
+    'architecture.yaml rules.names.endings.services'
+  );
+  starts(errorsOf({ sizes: 1 }), 'architecture.yaml rules.names');
+  const { endings: _endings, ...noEndings } = NAMES;
+  const missing = copy();
+  missing.rules.push(noEndings);
+  starts(loadBlueprint(repo({}, missing)).errors, 'architecture.yaml rules.names');
+});
+
+test('names format: an ending another ending ends with is refused, the same ending twice included', () => {
+  const errorsOf = (endings) =>
+    loadBlueprint(repo({}, withNames({ endings, every: [] }))).errors.join('\n');
+  assert.match(
+    errorsOf({ services: '-service', resources: '-data-service' }),
+    /^architecture\.yaml rules\.names\.endings\.services: is also how the ending of resources ends/
+  );
+  assert.match(
+    errorsOf({ services: '-x', resources: '-x' }),
+    /rules\.names\.endings\.services:[^]*rules\.names\.endings\.resources:/
+  );
+});
+
+test('names: a free name still may not carry the ending of another area', () => {
+  const files = { 'src/services/a-controller.js': 'module.exports = {};\n' };
+  const [error] = check(
+    repo(files, withNames({ free: ['index', 'placeholder', 'a-controller'] })),
+    []
+  );
+  assert.match(error, /^name: src\/services\/a-controller\.js/);
+});
+
+test('names: the name is the file name without the longest extension the rules read', () => {
+  for (const extensions of [
+    ['.js', '.d.js'],
+    ['.d.js', '.js'],
+  ]) {
+    const blueprint = withNames();
+    blueprint.files.extensions = extensions;
+    const files = {
+      'src/controllers/a-controller.d.js': 'module.exports = {};\n',
+      'src/controllers/b-controller.test.js': 'module.exports = {};\n',
+    };
+    assert.deepEqual(check(repo(files, blueprint), []), [
+      `name: src/controllers/b-controller.test.js\n  ${NAMES.fix}`,
+    ]);
+  }
+});
+
+test('names: a file in an area nested in another belongs to both', () => {
+  const blueprint = withNames({ endings: { services: '-service', shared: '-shared' }, every: [] });
+  blueprint.areas.shared = { path: 'src/services/shared', purpose: 'x' };
+  const files = {
+    'src/services/shared/a-service.js': 'module.exports = {};\n',
+    'src/services/shared/placeholder.js': 'module.exports = {};\n',
+    'src/services/b-shared.js': 'module.exports = {};\n',
+  };
+  assert.deepEqual(check(repo(files, blueprint), []), [
+    `name: src/services/b-shared.js\n  ${NAMES.fix}`,
+  ]);
 });
 
 test('names: the page says which ending each area has and where every file carries it', () => {
   const page = renderRules(withNames());
   assert.ok(page.includes('| `controllers` | `-controller` | yes |'));
   assert.ok(page.includes('| `services` | `-service` | no |'));
-  assert.ok(page.includes('`index`, `placeholder`'));
+  assert.ok(
+    page.includes('Names that need no ending where every file carries one: `index`, `placeholder`.')
+  );
 });
 
 /** Exactly one blueprint finding, starting `start`, with its fix on a second line. */

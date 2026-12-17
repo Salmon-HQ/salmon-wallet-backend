@@ -74,11 +74,11 @@ Allowed by design (2): the rule's finder reports these and they stay.
 
 ### name
 
-A file whose name ends in `-router`, `-controller`, `-service`, `-repository` or `-resource` lives in the area that ending names, and every file in routes, controllers and repositories carries its area's ending. Services and resources also hold helpers, named for what they do.
+A file whose name ends in `-router`, `-controller`, `-service`, `-repository` or `-resource` lives in the area that ending names, and every file in routes, controllers and repositories carries its area's ending, an `index` file aside. Services and resources also hold helpers, named for what they do.
 
 Fix: Rename the file so its ending names its area, or move it to the area its ending names.
 
-A file whose name carries an area's ending lives in that area. Where the last column says yes, every file of the area carries it.
+A file's name is its file name without the extension. A name that carries an area's ending lives in that area. Where the last column says yes, every file of the area carries it.
 
 | Area | File names end in | Every file |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ A file whose name carries an area's ending lives in that area. Where the last co
 | `repositories` | `-repository` | yes |
 | `resources` | `-resource` | no |
 
-Names that need no ending: `index`.
+Names that need no ending where every file carries one: `index`.
 
 Exceptions (4): Files named another way today.
 
