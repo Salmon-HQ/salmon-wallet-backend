@@ -11,3 +11,4 @@ GEMINI.md     @Luquish
 # The structure rules every change is judged by: a change here changes what
 # the architecture check accepts, so a maintainer reads it.
 /architecture.yaml @Luquish
+/scripts/check-architecture.mjs @Luquish
