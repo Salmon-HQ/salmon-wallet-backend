@@ -46,6 +46,17 @@ describe('the network catalog the server uses', () => {
     expect(nodeUrlOf('solana-testnet')).toBe('https://api.testnet.solana.com');
   });
 
+  it('has the entries of the constant catalog, in its order, with the same published fields', () => {
+    let constant;
+    jest.isolateModules(() => {
+      constant = require('../../constants/networks');
+    });
+
+    expect(JSON.parse(JSON.stringify(loadNetworks()))).toEqual(
+      JSON.parse(JSON.stringify(constant))
+    );
+  });
+
   it('keeps every other field of a Solana network as the catalog has it', () => {
     const networks = loadNetworks();
 

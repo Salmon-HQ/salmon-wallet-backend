@@ -13,7 +13,7 @@
   `src/routes/<chain>/index.js`. Asserted by
   `__tests__/blockchains.spec.js`.
 - `networks.js` — public network catalog (id, blockchain, environment,
-  RPC config, explorer URL, icon), with nothing that may not be published.
+  RPC config, explorer URL, icon), without the node URL the server calls.
   Consumed by `network-catalog-service`, `network-capabilities-service` and
   `src/infrastructure/networks.js`, which adds the node URL the server calls.
 - `transaction-types.js` — the canonical 9-bucket type enum.
