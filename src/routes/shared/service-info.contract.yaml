@@ -12,6 +12,7 @@ stageSwitch: none
 files:
   - src/routes/shared/info-router.js
   - src/controllers/shared/info-controller.js
+  - src/services/shared/health-service.js
 responds: controller
 providerChoice: No outside provider is called. /health pings the stage's Redis database and answers with the result and the caller's IP as the API sees it. /status answers the package name and version, the build run, commit and stage from the environment, the time, and the caller's country from its IP in the country database packaged with the code (the IP is sent nowhere), with the database's build date.
 outsideSystems: []

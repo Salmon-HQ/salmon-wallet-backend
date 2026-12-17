@@ -63,12 +63,9 @@ Side areas, outside the flow: `resources`, `constants`.
 
 Any other area may be required.
 
-Exceptions (7): Requires that break the rule today.
+Exceptions (4): Requires that break the rule today.
 
 - `src/constants/networks.js -> src/infrastructure/triton-client.js`
-- `src/controllers/shared/info-controller.js -> src/repositories/data-source.js`
-- `src/controllers/solana/solana-account-controller.js -> src/infrastructure/cache/transaction-history-cache.js`
-- `src/controllers/solana/solana-skr-controller.js -> src/infrastructure/cache/cache-helper.js`
 - `src/repositories/solana/solana-nft-repository.js -> src/services/solana/providers/index.js`
 - `src/resources/solana/solana-swap-build-resource.js -> src/services/shared/coingecko-service.js`
 - `src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js`

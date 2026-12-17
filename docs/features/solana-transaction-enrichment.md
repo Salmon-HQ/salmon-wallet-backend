@@ -26,7 +26,7 @@ flowchart TD
   e0[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
   r0(["shaped by src/resources/solana/solana-transaction-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4 --> n5 --> n6
-  n2 -.-> c0
+  n3 -.-> c0
   n3 -.->|"Any other failure of the enriched read, or a network Triton does not host."| n7
   n7 --> s0
   n6 --> s0
