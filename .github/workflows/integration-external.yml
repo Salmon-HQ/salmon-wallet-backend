@@ -118,9 +118,69 @@ jobs:
             exit 1
           fi
 
+  # What the monthly redeploy needs, checked every day and not on the day it
+  # runs. That run builds the newest prod/v* tag, so this job checks that
+  # tag's code: the CLI the vendor serves matches the fingerprints the tag
+  # holds, and the tag is the release approved last and still live (the same
+  # test deploy.yml applies before it takes credentials).
+  production-deploy-readiness:
+    name: production deploy readiness
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check out the newest prod tag
+        id: tag
+        run: |
+          tag="$(git tag --list 'prod/v*' --sort=-v:refname | head -n 1)"
+          git checkout --quiet --detach "$tag"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+      - name: Use Node.js from .nvmrc
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install node modules
+        run: npm ci
+      - name: Serverless CLI matches its fingerprints
+        run: npm run check:serverless-cli
+      - name: The newest prod tag is the release approved last and still live
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: https://te4x28v8e0.execute-api.us-east-1.amazonaws.com/prod
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          approved="$(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=production&per_page=30" \
+            --jq '[.[] | select(.ref | startswith("prod/v"))][0] | "\(.id) \(.ref) \(.sha)"')"
+          read -r id ref sha <<<"$approved"
+          state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" --jq '.[0].state')"
+          last_run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].id')"
+          status="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status")"
+          live="$(jq -r '.version' <<<"$status")"
+          build="$(jq -r '.build' <<<"$status")"
+          head="$(git rev-parse HEAD)"
+          echo "Last release deploy: ${ref} at ${sha} (${state}); last successful Deploy run ${last_run}"
+          echo "Prod runs ${live}, built by run ${build}; this checkout is ${TAG} at ${head}"
+          if [ "$state" != "success" ] || [ "$ref" != "$TAG" ] || [ "$sha" != "$head" ] \
+            || [ "prod/v${live}" != "$TAG" ] || [ -z "$build" ] || [ "$build" != "$last_run" ]; then
+            echo "::error::The monthly run will refuse to redeploy: a release's deploy is waiting for approval or failed, or prod was rolled back. The line above says which part differs."
+            exit 1
+          fi
+
+  # One issue per kind of failure: an alarm that lands on another alarm's
+  # issue is not read.
   report-failure:
     name: open an issue for a failed scheduled run
-    needs: [integration-external, production-country-gate]
+    needs: [integration-external]
     if: >-
       always() && github.event_name == 'schedule' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -129,4 +189,30 @@ jobs:
     uses: $/.github/workflows/report-scheduled-failure.yml
     with:
       title: Nightly provider checks failing
-      consequence: A provider may have changed its API or a key may have stopped working; the country gate may also have found a stale database.
+      consequence: A provider may have changed its API or a key may have stopped working.
+
+  report-country-gate:
+    name: open an issue for a failed country gate
+    needs: [production-country-gate]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write
+    uses: $/.github/workflows/report-scheduled-failure.yml
+    with:
+      title: 'Production country gate failing: Swap closes for everyone at day 45'
+      consequence: The run says which check failed. For a country database older than 35 days, the monthly Deploy run failed or did not run; get a production deploy out before day 45 (docs/DEPLOY.md, The monthly country database).
+
+  report-deploy-readiness:
+    name: open an issue for a production deploy that would fail
+    needs: [production-deploy-readiness]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write
+    uses: $/.github/workflows/report-scheduled-failure.yml
+    with:
+      title: The next production deploy would fail
+      consequence: The monthly redeploy that keeps Swap open will stop at the same check. A fingerprint mismatch needs a new release carrying the new values (header of scripts/check-serverless-cli.mjs), tagged and approved; a tag that is not the approved live release needs its own deploy finished.
