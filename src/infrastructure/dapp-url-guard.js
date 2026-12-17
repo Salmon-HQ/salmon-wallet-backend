@@ -35,13 +35,14 @@ class DappUrlError extends Error {
  * Each entry is `[firstOctet, predicate]` for a cheap lookup.
  */
 const isBlockedIpv4 = (address) => {
-  const [a, b] = address.split('.').map(Number);
+  const [a, b, c] = address.split('.').map(Number);
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 100 && b >= 64 && b <= 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 192 && b === 0) return true;
+  // Only the two reserved /24s: the rest of 192.0.0.0/16 is public hosting.
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
   if (a === 198 && (b === 18 || b === 19)) return true;
   return a >= 224;
 };
@@ -186,4 +187,4 @@ const assertFetchableUrl = async (rawUrl) => {
   return { url, address, family };
 };
 
-module.exports = { assertFetchableUrl, isBlockedAddress, mappedIpv4, DappUrlError };
+module.exports = { assertFetchableUrl, isBlockedAddress, DappUrlError };

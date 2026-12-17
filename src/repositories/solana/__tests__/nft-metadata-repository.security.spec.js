@@ -10,7 +10,7 @@
  */
 
 const fc = require('fast-check');
-const { isBlockedIp } = require('../nft-metadata-repository').__testing;
+const { isBlockedAddress: isBlockedIp } = require('../../../infrastructure/dapp-url-guard');
 
 const hexMapped = (ipv4) => {
   const [a, b, c, d] = ipv4.split('.').map(Number);

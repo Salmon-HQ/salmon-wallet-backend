@@ -29,7 +29,7 @@ const http = require('axios');
 const crypto = require('crypto');
 const dns = require('dns');
 const net = require('net');
-const { mappedIpv4 } = require('../../infrastructure/dapp-url-guard');
+const { isBlockedAddress } = require('../../infrastructure/dapp-url-guard');
 const https = require('https');
 const nodeHttp = require('http');
 
@@ -86,47 +86,6 @@ const MAX_DESCRIPTION_CHARS = 2000;
 const MAX_ATTRIBUTES = 50;
 const MAX_STORED_BYTES = 16 * 1024;
 
-/**
- * True for addresses no outbound NFT-metadata fetch has any business reaching:
- * loopback, private ranges, CGNAT, IETF protocol assignments (192.0.0.0/24),
- * benchmarking (198.18.0.0/15), multicast, IPv6 link-local (fe80::/10), and —
- * the one that matters most — the 169.254.0.0/16 link-local block that hosts
- * cloud instance metadata.
- *
- * Anything that is not a parseable IP is refused as well, so a lookup returning
- * something unexpected fails closed.
- */
-const isBlockedIp = (ip) => {
-  const version = net.isIP(ip);
-
-  if (version === 4) {
-    const [a, b, c] = ip.split('.').map(Number);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 192 && b === 0 && c === 0) return true;
-    if (a === 198 && (b === 18 || b === 19)) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    if (a >= 224) return true;
-    return false;
-  }
-
-  if (version === 6) {
-    const normalized = ip.toLowerCase();
-    if (normalized === '::' || normalized === '::1') return true;
-    if (/^fe[89ab]/.test(normalized)) return true;
-    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-
-    // Either spelling: a resolver may answer `::ffff:a9fe:a9fe` for the
-    // metadata address, which a dotted-only match lets through.
-    const mapped = mappedIpv4(normalized);
-    return mapped ? isBlockedIp(mapped) : false;
-  }
-
-  return true;
-};
-
 const guardedLookup = (hostname, options, callback) => {
   const done = typeof options === 'function' ? options : callback;
   const lookupOptions = typeof options === 'function' ? {} : options;
@@ -135,7 +94,7 @@ const guardedLookup = (hostname, options, callback) => {
     if (error) return done(error);
 
     const resolved = Array.isArray(address) ? address : [{ address, family }];
-    const blocked = resolved.find((entry) => isBlockedIp(entry.address));
+    const blocked = resolved.find((entry) => isBlockedAddress(entry.address));
     if (blocked) {
       const denied = new Error(`Refusing to fetch NFT metadata from ${blocked.address}`);
       denied.code = 'BLOCKED_ADDRESS';
@@ -301,7 +260,6 @@ const getOffchainMetadata = async (url, locals, signal) => {
 module.exports = {
   getOffchainMetadata,
   __testing: {
-    isBlockedIp,
     guardedLookup,
     asMetadataObject,
     FETCH_TIMEOUT_MS,

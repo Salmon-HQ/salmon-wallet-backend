@@ -11,7 +11,10 @@ const http = require('axios');
 const { getFromCache, storeInCache } = require('../../../infrastructure/cache/cache-helper');
 const repository = require('../nft-metadata-repository');
 
-const { isBlockedIp, asMetadataObject } = repository.__testing;
+const dns = require('dns');
+const { isBlockedAddress: isBlockedIp } = require('../../../infrastructure/dapp-url-guard');
+
+const { guardedLookup, asMetadataObject } = repository.__testing;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -42,6 +45,8 @@ describe('isBlockedIp', () => {
     ['198.18.0.1', 'benchmarking (198.18.0.0/15)'],
     ['198.19.255.255', 'benchmarking upper bound'],
     ['::ffff:169.254.169.254', 'IPv4-mapped metadata address'],
+    ['192.0.2.1', 'documentation (192.0.2.0/24)'],
+    ['fec0::1', 'IPv6 site-local'],
     ['not-an-ip', 'unparseable input fails closed'],
   ])('blocks %s (%s)', (ip) => {
     expect(isBlockedIp(ip)).toBe(true);
@@ -53,11 +58,48 @@ describe('isBlockedIp', () => {
     ['172.15.0.1'],
     ['172.32.0.1'],
     ['192.0.1.1'],
+    ['192.0.78.24'],
     ['198.20.0.1'],
-    ['fec0::1'],
     ['2606:4700::1111'],
   ])('allows public address %s', (ip) => {
     expect(isBlockedIp(ip)).toBe(false);
+  });
+});
+
+describe('guardedLookup', () => {
+  const resolveTo = (answer) =>
+    jest.spyOn(dns, 'lookup').mockImplementation((host, options, done) => done(null, ...answer));
+  const lookup = (hostname) =>
+    new Promise((resolve) =>
+      guardedLookup(hostname, {}, (error, address) => resolve({ error, address }))
+    );
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test.each([['64:ff9b::a9fe:a9fe'], ['2002:7f00:1::1'], ['2001:0:1::1'], ['ff02::1'], ['100::1']])(
+    'refuses a name that resolves to %s, like every address the shared guard blocks',
+    async (ip) => {
+      resolveTo([ip, 6]);
+
+      expect((await lookup('metadata.example')).error).toMatchObject({ code: 'BLOCKED_ADDRESS' });
+    }
+  );
+
+  test('refuses a name when any one of its addresses is blocked', async () => {
+    resolveTo([
+      [
+        { address: '8.8.8.8', family: 4 },
+        { address: '64:ff9b::7f00:1', family: 6 },
+      ],
+    ]);
+
+    expect((await lookup('metadata.example')).error).toMatchObject({ code: 'BLOCKED_ADDRESS' });
+  });
+
+  test('hands a public address through', async () => {
+    resolveTo(['8.8.8.8', 4]);
+
+    expect(await lookup('metadata.example')).toEqual({ error: null, address: '8.8.8.8' });
   });
 });
 
