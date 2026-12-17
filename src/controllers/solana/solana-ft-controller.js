@@ -101,7 +101,8 @@ const build = async (req, res) => {
     },
     res.locals
   );
-  const resource = await decorator(decorateSwapBuild, data, { req, res });
+  const review = await swapBuildService.reviewData(data, res.locals);
+  const resource = await decorator(decorateSwapBuild, { ...data, ...review }, { req, res });
   res.status(200).send(resource);
 };
 

@@ -3,15 +3,12 @@
 /**
  * Public shape of `GET /ft/swap/build` (`solana-swap-build` contract).
  *
- * Hydrates the build result with token metadata (catalog + on-chain) and USD
- * values (CoinGecko) so the wallet can render the review screen
- * without extra lookups. Amounts are base-unit strings. The provider is data
+ * Shapes the build result with the token metadata and USD prices the swap
+ * build service loaded for it (`reviewData`), so the wallet can render the
+ * review screen without extra lookups. Amounts are base-unit strings. The provider is data
  * (`provider`, `providerDisplayName`, `attribution`): the client renders the
  * attribution from these fields and has no provider-specific branches.
  */
-
-const tokenService = require('../../services/solana/solana-ft-service');
-const coingecko = require('../../services/shared/coingecko-service');
 
 const mapToken = (token, mint, extra) => ({
   mint,
@@ -40,16 +37,8 @@ const priceImpactPct = (inUsd, outUsd) => {
 const feeLine = (fee, token) =>
   fee ? { ...fee, decimals: token?.decimals, symbol: token?.symbol } : null;
 
-module.exports = async (build, _include, _key, context) => {
-  const { inputMint, outputMint } = build;
-  const mints = [...new Set([inputMint, outputMint])];
-  const [tokens, prices] = await Promise.all([
-    tokenService.getByMints(mints, context.locals),
-    coingecko.getTokenPrices(mints, context.locals).catch((error) => {
-      console.warn('Swap build: USD prices unavailable:', error.message);
-      return new Map();
-    }),
-  ]);
+module.exports = async (build) => {
+  const { inputMint, outputMint, tokens, prices } = build;
   const tokenFor = (mint) => tokens.find((t) => (t.id || t.address) === mint);
   const inputToken = tokenFor(inputMint);
   const outputToken = tokenFor(outputMint);

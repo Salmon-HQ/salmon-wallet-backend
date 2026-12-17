@@ -11,6 +11,7 @@ jest.mock('../../../services/solana/solana-ft-service', () => ({
 }));
 jest.mock('../../../services/solana/swap/solana-swap-build-service', () => ({
   build: jest.fn(),
+  reviewData: jest.fn(async () => ({})),
   resolveAmount: jest.fn(),
   resolveSlippage: jest.fn(),
 }));
@@ -186,6 +187,17 @@ describe('solana-ft-controller', () => {
       );
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.send).toHaveBeenCalledWith({ transaction: 'AQID' });
+    });
+
+    it('shapes the build together with the review data the service loads for it', async () => {
+      const review = { tokens: [{ id: USDC }], prices: new Map() };
+      swapBuildService.reviewData.mockResolvedValueOnce(review);
+      const res = createRes();
+
+      await controller.build({ query }, res);
+
+      expect(swapBuildService.reviewData).toHaveBeenCalledWith({ transaction: 'AQID' }, res.locals);
+      expect(res.send).toHaveBeenCalledWith({ transaction: 'AQID', ...review });
     });
   });
 });

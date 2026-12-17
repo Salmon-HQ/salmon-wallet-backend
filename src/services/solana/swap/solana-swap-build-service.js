@@ -31,6 +31,7 @@ const { getAssociatedTokenAddressSync } = require('@solana/spl-token');
 const { SOL_ADDRESS, SOL_DECIMALS } = require('../../../constants/solana-constants');
 const { getByMints } = require('../solana-ft-service');
 const tokenMetadata = require('../token-metadata-service');
+const coingecko = require('../../shared/coingecko-service');
 const zeroex = require('./zeroex-swap-provider');
 const jupiter = require('./jupiter-swap-provider');
 const { intermediateAccountCleanup } = require('./intermediate-account-cleanup');
@@ -295,7 +296,8 @@ const estimateFeeAmount = ({ side, amountIn, amountOut, bps }) => {
  * @param {Object} params - validated by the controller: `inputMint`, `outputMint`,
  *   `amount` (base units), `publicKey` (taker), `slippageBps`.
  * @param {Object} locals - request locals (`network.config.nodeUrl`).
- * @returns {Promise<Object>} build result consumed by `solana-swap-build-resource`.
+ * @returns {Promise<Object>} build result; `solana-swap-build-resource` shapes it
+ *   together with `reviewData`.
  */
 /**
  * Refuse Token-2022 mints the router cannot trade (transfer fee, transfer
@@ -452,4 +454,25 @@ const build = async ({ inputMint, outputMint, amount, publicKey, slippageBps }, 
   };
 };
 
-module.exports = { build, resolveAmount, resolveSlippage, estimateFeeAmount };
+/**
+ * What the review screen shows beside a build: the two tokens' metadata
+ * (catalog + on-chain) and their USD prices (CoinGecko). Prices are optional:
+ * when they cannot be read the build still goes out, with no USD values.
+ *
+ * @param {{inputMint: string, outputMint: string}} built - a `build` result.
+ * @param {Object} locals - request locals.
+ * @returns {Promise<{tokens: Object[], prices: Map<string, {usdPrice: number}>}>}
+ */
+const reviewData = async ({ inputMint, outputMint }, locals) => {
+  const mints = [...new Set([inputMint, outputMint])];
+  const [tokens, prices] = await Promise.all([
+    getByMints(mints, locals),
+    coingecko.getTokenPrices(mints, locals).catch((error) => {
+      console.warn('Swap build: USD prices unavailable:', error.message);
+      return new Map();
+    }),
+  ]);
+  return { tokens, prices };
+};
+
+module.exports = { build, reviewData, resolveAmount, resolveSlippage, estimateFeeAmount };
