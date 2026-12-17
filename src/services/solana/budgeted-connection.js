@@ -55,16 +55,23 @@ class BudgetedConnection extends Connection {}
 for (const name of Object.getOwnPropertyNames(Connection.prototype)) {
   const method = Object.getOwnPropertyDescriptor(Connection.prototype, name).value;
   if (typeof method !== 'function' || name === 'constructor' || name.startsWith('_')) continue;
-  BudgetedConnection.prototype[name] = function budgeted(...args) {
+  const budgeted = function (...args) {
     const call = calls.getStore() ?? {};
     return calls.run(call, () => {
       const result = method.apply(this, args);
       if (typeof result?.catch !== 'function') return result;
       return result.catch((error) => {
-        throw call.refusal && !error.errorCode ? call.refusal : error;
+        throw call.refusal && !error?.errorCode ? call.refusal : error;
       });
     });
   };
+  Object.defineProperty(budgeted, 'name', { value: name });
+  // Like a class method: writable, not enumerable.
+  Object.defineProperty(BudgetedConnection.prototype, name, {
+    value: budgeted,
+    writable: true,
+    configurable: true,
+  });
 }
 
 /**
