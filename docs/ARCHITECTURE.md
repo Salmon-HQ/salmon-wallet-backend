@@ -14,17 +14,9 @@ Services with no chain affinity (CoinGecko, network catalog /
 capabilities, dapp metadata, scam list, Trustwallet) live in `shared/`
 inside each layer.
 
-Main flow:
-
-`routes` -> `controllers` -> `services` -> `repositories` / `infrastructure` -> `resources`
-
-That is:
-
-- `routes` expose endpoints and wire middlewares.
-- `controllers` translate HTTP into application calls.
-- `services` own business logic and orchestration.
-- `repositories` and `infrastructure` access data or external services.
-- `resources` map internal results into the public API contract.
+Layers, their order and what each may not require:
+[docs/ARCHITECTURE-RULES.md](./ARCHITECTURE-RULES.md), generated from
+`architecture.yaml`.
 
 ### Per-blockchain mount loop
 

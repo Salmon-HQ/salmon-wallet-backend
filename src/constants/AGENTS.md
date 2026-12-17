@@ -18,8 +18,8 @@
 - `transaction-types.js` — the canonical 9-bucket type enum.
 - `solana-constants.js`, `solana-program-ids.js` — Solana-specific data
   shared between services and resources. Kept here (rather than under
-  `src/services/solana/`) because both layers consume them and a
-  cross-layer require would otherwise leak.
+  `src/services/solana/`) because both layers consume them; the layer
+  rules are in `docs/ARCHITECTURE-RULES.md`.
 
 ## Rules
 

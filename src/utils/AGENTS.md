@@ -7,7 +7,8 @@
 
 ## Current contents
 
-- Empty (only this file).
+- `bitcoin-address.js` — syntactic Bitcoin address check for request parameters.
+- `solana-address.js` — base58 Solana address check for request parameters.
 
 ## Rules
 

@@ -46,11 +46,17 @@ import {
 
 import {
   documentedRoutes,
-  opensBareClient,
+  finding,
+  generatedFindings as sharedGeneratedFindings,
+  isMapping,
+  isText,
+  loadBlueprint,
+  readYaml,
   resolveModule,
   againstList,
   routeTable,
   shape,
+  textTest,
 } from './check-architecture.mjs';
 
 /**
@@ -109,8 +115,6 @@ const requireFrom = createRequire(import.meta.url);
 const ORDER_FIX =
   'List the files in the order a request passes through them; each one requires the next.';
 
-const finding = (id, field, what, fix) => `${id} ${field}: ${what}\n  ${fix}`;
-
 /** FR-003: an address (a scheme, a host with a path or a query value, credentials before a host), or a token-shaped run of 20+ with a digit. */
 const looksSecret = (text) =>
   text.includes('://') ||
@@ -127,8 +131,6 @@ const stripComments = (source) =>
   source.replace(STRING_OR_COMMENT, (text) => (/^['"`]/.test(text) ? text : ' '));
 const readSource = (root, file) => stripComments(readFileSync(path.join(root, file), 'utf8'));
 
-const isMapping = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-const isText = (value) => typeof value === 'string';
 /** R09: each type a contract value can have, and how a finding names it. */
 const TYPES = {
   text: [isText, 'a string'],
@@ -219,11 +221,8 @@ export const loadContracts = (root) =>
     .filter((file) => file.endsWith(SUFFIX))
     .sort()
     .map((file) => {
-      try {
-        return { path: file, contract: load(readFileSync(path.join(root, file), 'utf8')) };
-      } catch (error) {
-        return { path: file, error: error.message.split('\n')[0] };
-      }
+      const { data, error } = readYaml(root, file);
+      return error ? { path: file, error } : { path: file, contract: data };
     });
 
 /** Step 1: a contract that is not a mapping with exactly the known keys is not judged further. */
@@ -375,13 +374,15 @@ const identityFindings = (root, loaded, all) => {
   return errors;
 };
 
+const EXTENSIONS = ['.js'];
+
 const list = (value) => (Array.isArray(value) ? value : []);
 
 /** Repository paths of the relative requests a file makes. */
 const resolved = (root, file, requests) =>
   new Set(
     requests
-      .map((request) => resolveModule(path.join(root, file), request))
+      .map((request) => resolveModule(path.join(root, file), request, EXTENSIONS))
       .filter(Boolean)
       .map((target) => path.relative(root, target).split(path.sep).join('/'))
   );
@@ -565,7 +566,19 @@ const servedElsewhere = (functions) =>
 
 /** The route table, the functions and the documented paths the check reads. */
 const repoOf = (root, chains) => {
-  const repo = { functions: {}, documented: documentedRoutes(root).map(shape), errors: [] };
+  const { blueprint, errors } = loadBlueprint(root, { tree: false });
+  if (errors.length) throw new Error(errors.join('\n'));
+  const rule = blueprint.rules.find((r) => r.id === 'outbound' && r.kind === 'text');
+  if (!rule)
+    throw new Error(
+      'architecture.yaml rules: the contract check needs a rule with id outbound and kind text.\n  It reads the outbound client patterns from it.'
+    );
+  const repo = {
+    opensBareClient: textTest(rule),
+    functions: {},
+    documented: documentedRoutes(root).map(shape),
+    errors: [],
+  };
   try {
     const yml = readFileSync(path.join(root, 'serverless.yml'), 'utf8');
     repo.functions = load(yml, { schema: SERVERLESS_SCHEMA })?.functions ?? {};
@@ -575,7 +588,7 @@ const repoOf = (root, chains) => {
     );
   }
   repo.routes = [
-    ...routeTable(root, chains).flatMap((route) => expandNetwork(root, route)),
+    ...routeTable(root, chains, EXTENSIONS).flatMap((route) => expandNetwork(root, route)),
     ...servedElsewhere(repo.functions),
   ];
   repo.triggers = [
@@ -762,9 +775,10 @@ const middlewaresOf = (root, routes, contract) =>
   });
 
 /** What a contract's routes bound the walk with: the handlers (R05) and the middlewares the statements call. */
-const contextOf = (root, routes, contract) => ({
-  handlers: handlersOf(routes, contract),
-  middlewares: middlewaresOf(root, routes, contract),
+const contextOf = (root, repo, contract) => ({
+  handlers: handlersOf(repo.routes, contract),
+  middlewares: middlewaresOf(root, repo.routes, contract),
+  opensBareClient: repo.opensBareClient,
 });
 
 /**
@@ -843,7 +857,7 @@ const systemFindings = (root, contract, byId, names, context) => {
   const bare = new Set();
   for (const file of reached) {
     const source = readSource(root, file);
-    if (opensBareClient(source)) bare.add(file);
+    if (context.opensBareClient(source)) bare.add(file);
     const { profiles, unreadable } = profilesOf(source, names);
     if (unreadable)
       errors.push(
@@ -1325,7 +1339,7 @@ const run = (root, chains, lists = {}) => {
     ...loaded.flatMap(({ contract }) => secretFindings(contract)),
     ...identityFindings(root, loaded, all),
     ...loaded.flatMap(({ path: file, contract }) => {
-      const context = contextOf(root, repo.routes, contract);
+      const context = contextOf(root, repo, contract);
       const systems = systemFindings(root, contract, byId, names, context);
       return [
         ...triggerFindings(repo, file, contract),
@@ -1585,7 +1599,7 @@ const page = (root, file, contract, byId, names, context, routes) => {
     `  ${node(answering)} --> r0`,
   ];
 
-  const bare = reached.filter((f) => opensBareClient(source(f)));
+  const bare = reached.filter((f) => context.opensBareClient(source(f)));
   const declaredBare = new Map(
     list(contract.outsideSystems)
       .filter((system) => system?.profile === 'none')
@@ -1715,7 +1729,7 @@ export const render = (
   for (const { path: file, contract } of [...loaded].sort((a, b) =>
     byText(a.contract.id, b.contract.id)
   )) {
-    const context = contextOf(root, routes, contract);
+    const context = contextOf(root, repo, contract);
     const { text, index, entry } = page(root, file, contract, byId, names, context, routes);
     out.set(`${FEATURES}/${contract.id}.md`, text);
     rows.push(index);
@@ -1767,16 +1781,12 @@ const featureFiles = (root) => {
 
 /** Step 10: the committed pages equal what the contracts render (FR-010). */
 const generatedFindings = (root, rendered) => {
-  const regenerate = 'Run npm run generate:contracts and commit the result.';
-  const errors = [];
-  for (const [file, text] of rendered) {
-    const full = path.join(root, file);
-    if (!existsSync(full)) errors.push(`generated: ${file} is missing.\n  ${regenerate}`);
-    else if (readFileSync(full, 'utf8') !== text)
-      errors.push(
-        `generated: ${file} differs from what the contracts and the code render.\n  ${regenerate} Never edit a generated page by hand.`
-      );
-  }
+  const errors = sharedGeneratedFindings(
+    root,
+    rendered,
+    'npm run generate:contracts',
+    'the contracts and the code render'
+  );
   for (const file of featureFiles(root).filter((f) => !rendered.has(f)))
     errors.push(
       `generated: ${file} has no contract behind it.\n  Run npm run generate:contracts, which deletes it.`
@@ -1790,7 +1800,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === self) {
   const write = process.argv.includes('--write');
   const root = path.resolve(path.dirname(self), '..');
   const { BLOCKCHAINS } = repoRequire(root, 'src/constants/blockchains.js');
-  const result = run(root, BLOCKCHAINS);
+  let result;
+  try {
+    result = run(root, BLOCKCHAINS);
+  } catch (error) {
+    if (!error.message.startsWith('architecture.yaml ')) throw error;
+    console.error(error.message);
+    process.exit(1);
+  }
   const errors = result.errors.filter((error) => !write || !error.startsWith('generated:'));
   if (errors.length) {
     console.error(errors.join('\n'));

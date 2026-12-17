@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -49,6 +50,48 @@ const AGENTS = (bullets) =>
   `# AGENTS.md\n\n## API contracts\n\n${bullets}\n\nInternal contracts\n\n- \`other\` — not public.\n`;
 const THING_BULLET = '- `thing-feature` — shows one thing. [flow](docs/features/thing-feature.md)';
 
+/** A fixture architecture.yaml: the real `files`, no area, and the outbound rule the suite exercises. */
+const BLUEPRINT = {
+  version: 1,
+  files: {
+    roots: ['src'],
+    extensions: ['.js'],
+    skip: { folders: ['__tests__', '__mocks__'], endings: ['.spec.js'] },
+  },
+  areas: {},
+  outside: [],
+  rules: [
+    {
+      id: 'outbound',
+      kind: 'text',
+      label: 'outbound',
+      statement: 'A file that opens a network client also goes through providerCall.',
+      fix: 'Wrap the call in providerCall.',
+      exceptionsNote: 'Files that open a network client outside providerCall today.',
+      exceptions: [],
+      match: [
+        {
+          pattern: `require\\(\\s*['"]axios['"]\\s*\\)`,
+          matches: "const http = require('axios');",
+          doesNotMatch: "const retry = require('axios-retry');",
+        },
+        {
+          pattern: '\\bfetch\\(',
+          matches: 'const response = await fetch(url);',
+          doesNotMatch: 'prefetch(url);',
+        },
+      ],
+      unless: [
+        {
+          pattern: '\\bproviderCall\\(',
+          matches: "providerCall('rates', () => http.get(url));",
+          doesNotMatch: 'const call = providerCalls[name];',
+        },
+      ],
+    },
+  ],
+};
+
 let root;
 const roots = [];
 afterEach(() => {
@@ -83,6 +126,7 @@ const repo = (files = {}, contracts = { [CONTRACT_PATH]: contract() }) => {
       'openapi: 3.0.3\npaths:\n  /v1/thing/{thingId}:\n    get:\n      summary: x\n',
     'serverless.yml':
       "service: thing\nfunctions:\n  api:\n    handler: src/lambda.handler\n    events:\n      - httpApi: '*'\n",
+    'architecture.yaml': BLUEPRINT,
     ...files,
   };
   for (const [file, value] of Object.entries({ ...all, ...contracts })) write(file, value);
@@ -1309,4 +1353,58 @@ test('index.json lists each contract with its triggers and parties, and the unco
 test('a hand-edited index.json differs from what the contracts render', () => {
   const errors = generated(() => appendFileSync(path.join(root, 'docs/features/index.json'), ' '));
   assertGenerated(errors, 'docs/features/index.json', 'differs');
+});
+
+test('a malformed architecture.yaml stops the contract check', () => {
+  const root = repo();
+  write('architecture.yaml', { ...BLUEPRINT, version: 2 });
+  assert.throws(() => check(root, [], { uncovered: [] }), {
+    message: /^architecture\.yaml version:/,
+  });
+});
+
+test('CLI: a malformed architecture.yaml prints its finding with no stack trace and exits 1', () => {
+  const root = repo({
+    'src/constants/blockchains.js': 'module.exports = { BLOCKCHAINS: [] };\n',
+  });
+  write('architecture.yaml', { ...BLUEPRINT, version: 2 });
+  mkdirSync(path.join(root, 'scripts'));
+  for (const script of ['check-contracts.mjs', 'check-architecture.mjs'])
+    copyFileSync(
+      fileURLToPath(new URL(script, import.meta.url)),
+      path.join(root, 'scripts', script)
+    );
+  symlinkSync(
+    fileURLToPath(new URL('../node_modules', import.meta.url)),
+    path.join(root, 'node_modules')
+  );
+  for (const args of [[], ['--write']]) {
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [path.join(root, 'scripts', 'check-contracts.mjs'), ...args],
+      { encoding: 'utf8' }
+    );
+    assert.equal(status, 1, args.join(' '));
+    assert.match(stderr, /^architecture\.yaml version:/, stderr);
+    assert.doesNotMatch(stderr, /^\s+at /m, stderr);
+  }
+});
+
+test('an architecture.yaml with no outbound text rule stops the contract check', () => {
+  const root = repo();
+  const rule = { ...BLUEPRINT.rules[0], kind: 'imports', bans: [{ from: 'a', to: ['b'] }] };
+  delete rule.match;
+  delete rule.unless;
+  write('architecture.yaml', {
+    ...BLUEPRINT,
+    areas: { a: { path: 'src/a', purpose: 'x' }, b: { path: 'src/b', purpose: 'x' } },
+    rules: [rule],
+  });
+  assert.throws(
+    () => check(root, [], { uncovered: [] }),
+    (error) =>
+      error.message.startsWith(
+        'architecture.yaml rules: the contract check needs a rule with id outbound and kind text.\n  It reads the outbound client patterns from it.'
+      )
+  );
 });
