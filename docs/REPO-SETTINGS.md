@@ -183,15 +183,16 @@ The monthly run must not wait for a person: prod switches Swap off for everyone
 once its country database is 45 days old, and a run waiting for approval looks
 like nothing at all. It needs no approval because, before it takes
 credentials, `deploy.yml` stops it unless the commit it built is the one the
-last `prod/v*` deploy to `production` shipped, that deploy succeeded, and prod
-runs that version as built by the last Deploy run that succeeded. So it repeats
+last successful Deploy run for a pushed tag built, that run carries the
+maintainer's approval for `production`, and prod runs that version as built by
+the last Deploy run that succeeded. So it repeats
 the release the maintainer approved last, and only while nobody rolled prod
 back. Adding a reviewer to `production-refresh` brings the outage back.
 
-What this rests on: only admins can write to the repository (create or move a
-`prod/*` tag, write deployment records, change an environment). The guard
-covers mistakes and everyone below admin; a collaborator or an app given write
-access, or `deployments: write`, weakens it, and an admin can undo all of it.
+What this rests on: the guard reads workflow runs and their approvals, which
+nobody can write through the API, and the `prod/*` tag ruleset, which lets
+only admins create or move a tag. It covers mistakes and everyone below admin;
+an admin can change the environments and the ruleset, and so undo all of it.
 
 Order matters, because a job that names an environment which does not exist
 creates it with no branch rule:
