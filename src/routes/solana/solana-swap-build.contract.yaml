@@ -45,6 +45,10 @@ uses:
   - solana-fungible-token-catalog
 cache: none
 onFailure:
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
+    errors:
+      - bad_request
   - when: The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals.
     outcome: The request is answered 400 before the gate and before any provider call.
     errors:
@@ -96,6 +100,16 @@ onFailure:
     outcome: The request is answered 503.
     errors:
       - simulation_unavailable
+  - when: The request's time budget is spent, or the Solana node's shared rate limit is exhausted or its circuit is open, when a read the build depends on would start (token and fee accounts, lookup tables, the blockhash).
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: uiAmount is given and the decimals of inputMint cannot be resolved.
+    outcome: The request is answered 400.
+    errors:
+      - unknown_mint
   - when: The provider's rate limit is spent.
     outcome: The request is answered 503.
     errors:
@@ -106,9 +120,13 @@ onFailure:
     outcome: The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
 errors:
   - status: 400
+    code: bad_request
+  - status: 400
     code: invalid_parameter
   - status: 400
     code: missing_parameter
+  - status: 400
+    code: unknown_mint
   - status: 403
     code: region_restricted
   - status: 403
@@ -141,6 +159,8 @@ errors:
     code: provider_signer_mismatch
   - status: 503
     code: simulation_unavailable
+  - status: 503
+    code: request_budget_exhausted
   - status: 503
     code: upstream_rate_limited
   - status: 503

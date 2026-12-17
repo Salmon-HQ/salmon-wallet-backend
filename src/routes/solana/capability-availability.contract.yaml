@@ -24,6 +24,10 @@ cache:
   ttlSeconds: 300
   file: src/availability/availability-table.js
 onFailure:
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
+    errors:
+      - bad_request
   - when: The stage file has no Powerups block.
     outcome: The request is answered 503 instead of an empty list.
     errors:
@@ -37,6 +41,8 @@ onFailure:
   - when: The SSM parameter cannot be read, is missing, or does not pass validation.
     outcome: The last good table keeps serving, for at most one hour, then the built-in default; each failure is logged as AVAILABILITY_TABLE.
 errors:
+  - status: 400
+    code: bad_request
   - status: 429
     code: too_many_requests
   - status: 503

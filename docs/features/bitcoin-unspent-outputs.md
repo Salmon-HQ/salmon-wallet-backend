@@ -17,18 +17,20 @@ flowchart TD
   n4["src/infrastructure/esplora-client.js"]
   s0{{"mempool.space (Esplora)"}}
   s1{{"blockstream.info (Esplora)"}}
-  e0[/"400 invalid_parameter"/]
-  e1[/"422 utxo_set_too_large"/]
-  e2[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
-  e3[/"500 server_error"/]
+  e0[/"400 bad_request"/]
+  e1[/"400 invalid_parameter"/]
+  e2[/"422 utxo_set_too_large"/]
+  e3[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
+  e4[/"500 server_error"/]
   r0(["shaped by src/resources/bitcoin/bitcoin-utxo-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4
   n4 --> s0
   n4 --> s1
-  n2 -.->|"The address is not a Bitcoin address."| e0
-  n2 -.->|"The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500)."| e1
-  n2 -.->|"The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open."| e2
-  n2 -.->|"mempool.space is unreachable, times out, or answers 5xx or 429."| e3
+  n2 -.->|"The network in the path is not in the network catalog."| e0
+  n2 -.->|"The address is not a Bitcoin address."| e1
+  n2 -.->|"The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500)."| e2
+  n2 -.->|"The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open."| e3
+  n2 -.->|"mempool.space is unreachable, times out, or answers 5xx or 429."| e4
   n2 --> r0
 ```
 
@@ -65,6 +67,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - The address is not a Bitcoin address. → The request is answered 400 before any outside call. Codes: `invalid_parameter`.
 - The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500). → The request is answered 422; there is no paging to fall back to. Codes: `utxo_set_too_large`.
 - The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
@@ -75,6 +78,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | Status | Code |
 | --- | --- |
+| 400 | `bad_request` |
 | 400 | `invalid_parameter` |
 | 422 | `utxo_set_too_large` |
 | 429 | `too_many_requests` |

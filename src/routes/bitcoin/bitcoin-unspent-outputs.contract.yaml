@@ -25,6 +25,10 @@ outsideSystems:
     settings: []
 cache: none
 onFailure:
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
+    errors:
+      - bad_request
   - when: The address is not a Bitcoin address.
     outcome: The request is answered 400 before any outside call.
     errors:
@@ -46,6 +50,8 @@ onFailure:
   - when: An output record lacks what a spend needs.
     outcome: It is dropped from the list rather than sent with empty fields.
 errors:
+  - status: 400
+    code: bad_request
   - status: 400
     code: invalid_parameter
   - status: 422

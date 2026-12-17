@@ -19,28 +19,32 @@ flowchart TD
   s0{{"Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation)"}}
   s1{{"Public Solana cluster (the same reads where Triton does not host the network)"}}
   s2{{"TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)"}}
-  e0[/"404 not_found"/]
-  e1[/"403 region_restricted"/]
-  e2[/"403 wallet_restricted"/]
-  e3[/"503 upstream_unavailable"/]
-  e4[/"400 missing_parameter, invalid_parameter, note_too_long"/]
-  e5[/"503 network_catalog_unavailable"/]
-  e6[/"502 provider_program_mismatch, provider_signer_mismatch"/]
-  e7[/"422, 503 simulation_failed, simulation_unavailable"/]
+  e0[/"400 bad_request"/]
+  e1[/"404 not_found"/]
+  e2[/"403 region_restricted"/]
+  e3[/"403 wallet_restricted"/]
+  e4[/"503 upstream_unavailable"/]
+  e5[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
+  e6[/"400 missing_parameter, invalid_parameter, note_too_long"/]
+  e7[/"503 network_catalog_unavailable"/]
+  e8[/"502 provider_program_mismatch, provider_signer_mismatch"/]
+  e9[/"422, 503 simulation_failed, simulation_unavailable"/]
   r0(["shaped by src/resources/solana/solana-powerup-build-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4
   n1 -->|"middleware"| n5
   n3 --> s0
   n3 --> s1
   n5 --> s2
-  n2 -.->|"The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network."| e0
-  n2 -.->|"The id's row marks the caller's country as unavailable."| e1
-  n2 -.->|"The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned."| e2
-  n2 -.->|"The country database cannot be opened, or a screening is needed and the Treasury list copy is missing or older than seven days."| e3
-  n2 -.->|"publicKey is missing or is not a Solana address, or a Powerup field is missing, malformed or too long (a Memo note over 256 bytes)."| e4
-  n2 -.->|"The stage's configuration is invalid, so it has no Powerups block."| e5
-  n2 -.->|"The built transaction calls a program the registry entry does not declare (the compute budget program is always allowed), names an undeclared lookup table, or needs any signature other than the wallet's."| e6
-  n2 -.->|"The simulation rejects the transaction, or the node cannot simulate it."| e7
+  n2 -.->|"The network in the path is not in the network catalog."| e0
+  n2 -.->|"The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network."| e1
+  n2 -.->|"The id's row marks the caller's country as unavailable."| e2
+  n2 -.->|"The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned."| e3
+  n2 -.->|"The country database cannot be opened, or a screening is needed and the Treasury list copy is missing or older than seven days."| e4
+  n2 -.->|"The request's time budget is spent, or the Solana node's shared rate limit is exhausted or its circuit is open, when the build reads the node (the simulation aside, which has its own row)."| e5
+  n2 -.->|"publicKey is missing or is not a Solana address, or a Powerup field is missing, malformed or too long (a Memo note over 256 bytes)."| e6
+  n2 -.->|"The stage's configuration is invalid, so it has no Powerups block."| e7
+  n2 -.->|"The built transaction calls a program the registry entry does not declare (the compute budget program is always allowed), names an undeclared lookup table, or needs any signature other than the wallet's."| e8
+  n2 -.->|"The simulation rejects the transaction, or the node cannot simulate it."| e9
   n2 --> r0
 ```
 
@@ -82,10 +86,12 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network. → The request is answered 404 not_found, the same answer as a Powerup that does not exist. Codes: `not_found`.
 - The id's row marks the caller's country as unavailable. → The request is answered 403 before any build. Codes: `region_restricted`.
 - The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned. → The request is answered 403 before any build; the refusal is logged with the capability, platform and country, not the address. A TRM verdict is kept 24 hours by address. Codes: `wallet_restricted`.
 - The country database cannot be opened, or a screening is needed and the Treasury list copy is missing or older than seven days. → The request is answered 503. Codes: `upstream_unavailable`.
+- The request's time budget is spent, or the Solana node's shared rate limit is exhausted or its circuit is open, when the build reads the node (the simulation aside, which has its own row). → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - publicKey is missing or is not a Solana address, or a Powerup field is missing, malformed or too long (a Memo note over 256 bytes). → The request is answered 400 before any call to the Solana node. Codes: `missing_parameter`, `invalid_parameter`, `note_too_long`.
 - The stage's configuration is invalid, so it has no Powerups block. → The request is answered 503. Codes: `network_catalog_unavailable`.
 - The built transaction calls a program the registry entry does not declare (the compute budget program is always allowed), names an undeclared lookup table, or needs any signature other than the wallet's. → The request is answered 502 and the mismatch is logged; no transaction is returned. Codes: `provider_program_mismatch`, `provider_signer_mismatch`.
@@ -97,6 +103,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | Status | Code |
 | --- | --- |
+| 400 | `bad_request` |
 | 400 | `missing_parameter` |
 | 400 | `invalid_parameter` |
 | 400 | `note_too_long` |
@@ -109,6 +116,8 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | 502 | `provider_signer_mismatch` |
 | 503 | `simulation_unavailable` |
 | 503 | `network_catalog_unavailable` |
+| 503 | `request_budget_exhausted` |
+| 503 | `upstream_rate_limited` |
 | 503 | `upstream_unavailable` |
 | 500 | `server_error` |
 
