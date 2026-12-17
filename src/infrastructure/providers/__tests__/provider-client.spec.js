@@ -32,7 +32,10 @@ describe('providerCall', () => {
     limiter.acquire.mockResolvedValue(0);
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
 
   it('runs the gates in order and hands fn a timeout capped by the remaining budget', async () => {
     const order = [];
@@ -109,10 +112,27 @@ describe('providerCall', () => {
     const failed = expect(providerCall('stub', fn)).rejects.toThrow('status 502');
     await jest.advanceTimersByTimeAsync(120000);
     await failed;
-    jest.useRealTimers();
 
     // Waits of 2, 4 and 8 s fit the default 25 s; the next, 16 s, does not.
     expect(fn).toHaveBeenCalledTimes(4);
+  });
+
+  it('inside a request, keeps the deadline it is given to the millisecond', async () => {
+    const { requestDeadline } = require('../request-deadline');
+    const deadline = Date.now() + 7001;
+    const fn = jest.fn().mockResolvedValue('ok');
+
+    await providerCall('stub', fn, { locals: { deadline, network: { environment: 'mainnet' } } });
+    expect(limiter.acquire.mock.calls[0][1]).toEqual({
+      deadline,
+      network: { environment: 'mainnet' },
+    });
+
+    const res = { locals: {} };
+    await new Promise((resolve, reject) =>
+      requestDeadline({}, res, () => providerCall('stub', fn).then(resolve, reject))
+    );
+    expect(limiter.acquire.mock.calls[1][1]).toEqual({ deadline: res.locals.deadline });
   });
 
   it('refuses to start once the budget is spent', async () => {

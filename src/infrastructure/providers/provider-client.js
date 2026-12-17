@@ -13,7 +13,7 @@
  */
 
 const { getProfile } = require('./profiles');
-const { assertBudget, remainingMs } = require('./request-deadline');
+const { assertBudget, remainingMs, deadlineFor } = require('./request-deadline');
 const breaker = require('./circuit-breaker');
 const limiter = require('./shared-rate-limiter');
 const metrics = require('./metrics');
@@ -76,9 +76,9 @@ const providerCall = async (
 ) => {
   const profile = getProfile(name);
   const env = environment || given?.network?.environment || 'global';
-  // The deadline is fixed here. A caller outside a request has none, and a
-  // budget read anew at every step would never run out under the retries.
-  const locals = { ...given, deadline: Date.now() + remainingMs(given) };
+  // The deadline is fixed here: where neither the caller nor a request holds
+  // one, a budget read anew at every step would never run out under retries.
+  const locals = { ...given, deadline: deadlineFor(given) };
   let retries = 0;
   let throttleWaitMs = 0;
 
