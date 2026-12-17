@@ -16,7 +16,10 @@
  * call and one bare call passes. Judge each call site if that ever hides a
  * real one.
  *
- * Usage: node scripts/check-architecture.mjs [--write]
+ * Usage: node scripts/check-architecture.mjs [--write | --grown-since <file>]
+ *
+ * `--grown-since <file>` compares the lists of exemptions with an earlier copy
+ * of the blueprint and fails when one has an entry the copy lacks.
  */
 import {
   existsSync,
@@ -898,9 +901,52 @@ export const freshness = (root, blueprint) =>
     'architecture.yaml renders'
   );
 
+/** Every list of exemptions in a blueprint text: `[name, entries]`. */
+const exemptionLists = (text) => {
+  const { outside = [], rules = [] } = load(text) ?? {};
+  return [
+    ['outside', outside.map((item) => item.path)],
+    ...rules.flatMap((rule) => [
+      [`${rule.label} exceptions`, rule.exceptions ?? []],
+      [`${rule.label} allowed`, (rule.allowed ?? []).map((item) => item.entry)],
+    ]),
+  ];
+};
+
+/**
+ * The entries `headText` has in a list of exemptions (`outside`, a rule's
+ * `exceptions` or `allowed`) that `baseText` does not, as `list: entry`. An
+ * entry moved from `exceptions` to `allowed` counts: staying for good is a
+ * decision too.
+ */
+export const grownLists = (baseText, headText) => {
+  const before = new Map(exemptionLists(baseText));
+  return exemptionLists(headText).flatMap(([name, entries]) =>
+    entries
+      .filter((entry) => !(before.get(name) ?? []).includes(entry))
+      .map((entry) => `${name}: ${entry}`)
+  );
+};
+
 // A symlink to this file runs it too.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const since = process.argv.indexOf('--grown-since');
+  if (since !== -1) {
+    const grown = grownLists(
+      readFileSync(process.argv[since + 1], 'utf8'),
+      readFileSync(path.join(root, BLUEPRINT_FILE), 'utf8')
+    );
+    if (grown.length) {
+      console.error(grown.join('\n'));
+      console.error(
+        `\narchitecture: ${grown.length} new exemption(s) in ${BLUEPRINT_FILE}. Each one is a decision of the owner.`
+      );
+      process.exit(1);
+    }
+    console.log('architecture: no list of exemptions grew.');
+    process.exit(0);
+  }
   const write = process.argv.includes('--write');
   const loaded = loadBlueprint(root);
   if (loaded.errors.length) {

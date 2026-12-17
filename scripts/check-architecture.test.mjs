@@ -21,6 +21,7 @@ import { dump } from 'js-yaml';
 import {
   check,
   freshness,
+  grownLists,
   loadBlueprint,
   renderRules,
   summaryLine,
@@ -1132,4 +1133,67 @@ test('CLI on a clean fixture with its page prints the summary line', () => {
   const { status, stdout } = cli(dir);
   assert.equal(status, 0);
   assert.equal(stdout.trim(), summaryLine(BLUEPRINT));
+});
+
+const lists = ({ outside = [], exceptions = [], allowed } = {}) =>
+  dump({
+    outside: outside.map((item) => ({ path: item, reason: 'a reason' })),
+    rules: [
+      {
+        id: 'outbound',
+        label: 'outbound',
+        exceptions,
+        ...(allowed && { allowed: allowed.map((entry) => ({ entry, why: 'a reason' })) }),
+      },
+    ],
+  });
+
+test('grownLists: an entry added to a list of exemptions is named with its list', () => {
+  const base = lists({ outside: ['src/jobs'], exceptions: ['src/a.js'], allowed: ['src/b.js'] });
+  const head = lists({
+    outside: ['src/jobs', 'src/extra'],
+    exceptions: ['src/a.js', 'src/c.js'],
+    allowed: ['src/b.js', 'src/d.js'],
+  });
+
+  assert.deepEqual(grownLists(base, head), [
+    'outside: src/extra',
+    'outbound exceptions: src/c.js',
+    'outbound allowed: src/d.js',
+  ]);
+});
+
+test('grownLists: the same lists, a shorter one, and an entry moved to allowed', () => {
+  const base = lists({ outside: ['src/jobs'], exceptions: ['src/a.js', 'src/b.js'] });
+
+  assert.deepEqual(grownLists(base, base), []);
+  assert.deepEqual(grownLists(base, lists({ exceptions: ['src/a.js'] })), []);
+  assert.deepEqual(grownLists(base, lists({ exceptions: ['src/a.js'], allowed: ['src/b.js'] })), [
+    'outbound allowed: src/b.js',
+  ]);
+});
+
+test('grownLists: a rule the base does not have brings every entry as new', () => {
+  assert.deepEqual(grownLists(dump({ rules: [] }), lists({ exceptions: ['src/a.js'] })), [
+    'outbound exceptions: src/a.js',
+  ]);
+});
+
+test('--grown-since: exits 1 and names the entry when a list grew, 0 when none did', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'grown-'));
+  const base = path.join(dir, 'base.yaml');
+  const script = fileURLToPath(new URL('./check-architecture.mjs', import.meta.url));
+  const run = (text) => {
+    writeFileSync(base, text);
+    return spawnSync(process.execPath, [script, '--grown-since', base], { encoding: 'utf8' });
+  };
+  const current = readFileSync(new URL('../architecture.yaml', import.meta.url), 'utf8');
+
+  const same = run(current);
+  assert.equal(same.status, 0, same.stderr);
+
+  const grew = run(current.replace(/^ {6}- entry: src\/analytics\/sink\.js\n.*\n/m, ''));
+  assert.equal(grew.status, 1);
+  assert.match(grew.stderr, /outbound allowed: src\/analytics\/sink\.js/);
+  rmSync(dir, { recursive: true });
 });
