@@ -134,13 +134,14 @@ rules:
         matches: const connection = createBudgetedConnection(url);
         doesNotMatch: const connection = createConnection(url);
     exceptionsNote: Files that open a network client outside providerCall today.
-    exceptions:
-      - src/repositories/solana/nft-metadata-repository.js
+    exceptions: []
     # What the rule reports and stays for good, each with its reason. A new
     # entry here is a decision of the owner, like a new exception.
     allowed:
       - entry: src/analytics/sink.js
         why: The analytics ingest is a function of its own with no Redis, so a burst of events cannot take capacity from the API; the provider client keeps its breaker and its rate limit in Redis. The call to Google has its own 5 s limit, is best-effort, and the function runs at most 20 at a time.
+      - entry: src/repositories/solana/nft-metadata-repository.js
+        why: Each NFT names its own host, so there is no provider quota to share or to protect, and a page reads up to 100 documents; the provider client would add a Redis command to each. The fetch has its own bounds, 3 s per document, 8 at a time, 8 s per listing, and a failure is remembered for an hour.
 
   # The two route rules compare src/routes with docs/openapi.yaml; their
   # finders are written in the script.
