@@ -7,6 +7,7 @@ on:
   # Prod stops placing callers once its DB-IP database is 45 days old, which
   # closes Swap; DB-IP publishes on the 1st. On the 2nd the newest prod/v* tag
   # is redeployed as it is, so each month's database ships with no release.
+  # That run waits for nobody: it only redeploys the release prod already runs.
   schedule:
     - cron: '30 6 2 * *'
 
@@ -25,6 +26,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.pick.outputs.tag }}
+      sha: ${{ steps.pick.outputs.sha }}
     steps:
       - name: Checkout tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +35,8 @@ jobs:
           fetch-depth: 0
       - name: Pick the tag
         id: pick
+        env:
+          API: ${{ vars.PROD_API_URL || 'https://te4x28v8e0.execute-api.us-east-1.amazonaws.com/prod' }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             tag="$(git tag --list 'prod/v*' --sort=-v:refname | head -n 1)"
@@ -43,8 +47,21 @@ jobs:
             echo "::error::No prod/v* tag to deploy."
             exit 1
           fi
+          # The monthly run deploys with no approval, so it may only repeat a
+          # release that was approved: the newest tag has to be the version
+          # prod reports. A newer tag is a release whose own deploy has not
+          # finished, and it goes out through that deploy, not through here.
+          # An unreachable prod leaves `live` empty and stops the run too.
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            live="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status" | jq -r '.version')"
+            if [ "prod/v${live}" != "$tag" ]; then
+              echo "::error::The newest tag is ${tag} and prod runs '${live}'. The monthly run only redeploys what prod runs: finish that release's own deploy first."
+              exit 1
+            fi
+          fi
           echo "Deploying ${tag}"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-list -n 1 "$tag")" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify
@@ -111,9 +128,12 @@ jobs:
     needs: [target, verify]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
-    # The deploy role trusts this environment, which admits main (the monthly
-    # run) and prod/* tags only (docs/REPO-SETTINGS.md, section 6).
-    environment: production
+    # The deploy role trusts these two environments and nothing else
+    # (docs/REPO-SETTINGS.md, section 6). `production` admits prod/* tags and
+    # waits for a maintainer's approval. `production-refresh` admits main, asks
+    # nobody, and is reached only by the monthly run, which `target` has
+    # limited to the release prod already runs.
+    environment: ${{ github.event_name == 'schedule' && 'production-refresh' || 'production' }}
     permissions:
       id-token: write
       contents: read
@@ -164,7 +184,8 @@ jobs:
         run: npm run serverless:deploy
         env:
           SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
-          GITHUB_SHA: ${{ github.sha }}
+          # The commit of the tag: on the monthly run github.sha is main's.
+          GITHUB_SHA: ${{ needs.target.outputs.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
 
       # Again after the deploy: fails if the CLI fetched another release while
@@ -222,4 +243,4 @@ jobs:
     uses: $/.github/workflows/report-scheduled-failure.yml
     with:
       title: Monthly prod redeploy failed
-      consequence: Prod keeps last month's country database, and Swap closes once it is 45 days old.
+      consequence: Prod keeps last month's country database, and Swap closes for everyone once it is 45 days old. Read the failed step, fix its cause on main, and push the tag again or rerun this workflow.

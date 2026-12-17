@@ -169,14 +169,24 @@ prod's public `GET /status` and `GET /v1/solana-mainnet/powerups/availability`.
 The optional repository variable `PROD_API_URL` points it at another base URL;
 unset, it uses the prod execute-api URL.
 
-## 6. The `production` environment (deploy role)
+## 6. The `production` and `production-refresh` environments (deploy role)
 
-The deploy job runs as the `production` environment, and `GithubActionsRole`
-trusts that environment. A job without an environment is identified by its git
-ref, and the monthly scheduled redeploy runs from `main` rather than from a
-`prod/*` tag, so a role that trusted only the tags refused it. The environment
-admits the branch `main` and the tags `prod/*` and nothing else. It has no
-required reviewer, because the monthly run is unattended.
+The deploy job runs as one of two environments, and `GithubActionsRole` trusts
+those two and nothing else. A job without an environment is identified by its
+git ref, and the monthly scheduled redeploy runs from `main` rather than from a
+`prod/*` tag, so a role that trusted only the tags refused it.
+
+| Environment          | Who reaches it                   | Admits                              | Required reviewer |
+| -------------------- | -------------------------------- | ----------------------------------- | ----------------- |
+| `production`         | a pushed `prod/*` tag: a release | tags `prod/*` and the branch `main` | the maintainer    |
+| `production-refresh` | the monthly scheduled run        | the branch `main`                   | none              |
+
+The monthly run must not wait for a person: prod switches Swap off for everyone
+once its country database is 45 days old, and a run waiting for approval looks
+like nothing at all. It is safe without approval because `deploy.yml` stops it
+unless the newest `prod/v*` tag is the version prod reports on `/status`, so it
+can only repeat a release that was already approved. Adding a reviewer to
+`production-refresh` brings the outage back.
 
 Done before the change that adds `environment: production` to `deploy.yml`
 reaches `main`: a job that names an environment which does not exist yet
@@ -199,6 +209,20 @@ creates it with no branch rule.
    `gh api repos/Salmon-HQ/salmon-wallet-backend/actions/oidc/customization/sub`),
    and no other: a subject by git ref (`…:ref:refs/tags/prod/*`) would let
    any workflow running on such a tag take the role without the environment.
+
+`production-refresh`, created the same way before the workflow that names it
+reaches `main`:
+
+```bash
+gh api -X PUT repos/Salmon-HQ/salmon-wallet-backend/environments/production-refresh \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/production-refresh/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+and its subject, `…:environment:production-refresh`, added to the role's trust
+policy beside the first one.
 
 The `staging` environment works the same way for `deploy-staging.yml`: it
 admits the branch `staging` only, and `GithubActionsStagingRole` trusts the

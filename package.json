@@ -1,6 +1,6 @@
 {
   "name": "salmon-api",
-  "version": "0.28.1",
+  "version": "0.28.2",
   "description": "Salmon API",
   "main": "src/index.js",
   "engines": {

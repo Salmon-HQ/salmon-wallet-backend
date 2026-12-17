@@ -118,9 +118,48 @@ jobs:
             exit 1
           fi
 
+  # What the monthly redeploy needs, checked every day and not on the day it
+  # runs: the CLI the vendor serves is the one whose fingerprints main holds,
+  # and the newest prod/v* tag is the release prod runs (the monthly run
+  # refuses any other). Either one failing means the next deploy will fail.
+  production-deploy-readiness:
+    name: production deploy readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Use Node.js from .nvmrc
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install node modules
+        run: npm ci
+      - name: Serverless CLI matches its fingerprints
+        run: npm run check:serverless-cli
+      - name: The newest prod tag is the release prod runs
+        env:
+          API: ${{ vars.PROD_API_URL || 'https://te4x28v8e0.execute-api.us-east-1.amazonaws.com/prod' }}
+        run: |
+          tag="$(git tag --list 'prod/v*' --sort=-v:refname | head -n 1)"
+          live="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status" | jq -r '.version')"
+          echo "Newest tag ${tag}; prod runs ${live}"
+          if [ "prod/v${live}" != "$tag" ]; then
+            echo "::error::The newest tag is ${tag} and prod runs '${live}': a release's deploy is waiting for approval or failed."
+            exit 1
+          fi
+
+  # One issue per kind of failure: an alarm that lands on another alarm's
+  # issue is not read.
   report-failure:
     name: open an issue for a failed scheduled run
-    needs: [integration-external, production-country-gate]
+    needs: [integration-external]
     if: >-
       always() && github.event_name == 'schedule' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -129,4 +168,30 @@ jobs:
     uses: $/.github/workflows/report-scheduled-failure.yml
     with:
       title: Nightly provider checks failing
-      consequence: A provider may have changed its API or a key may have stopped working; the country gate may also have found a stale database.
+      consequence: A provider may have changed its API or a key may have stopped working.
+
+  report-country-gate:
+    name: open an issue for a failed country gate
+    needs: [production-country-gate]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write
+    uses: $/.github/workflows/report-scheduled-failure.yml
+    with:
+      title: 'Production country gate failing: Swap closes for everyone at day 45'
+      consequence: The run says which check failed. For a country database older than 35 days, the monthly Deploy run failed or did not run; get a production deploy out before day 45 (docs/DEPLOY.md, The monthly country database).
+
+  report-deploy-readiness:
+    name: open an issue for a production deploy that would fail
+    needs: [production-deploy-readiness]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      issues: write
+    uses: $/.github/workflows/report-scheduled-failure.yml
+    with:
+      title: The next production deploy would fail
+      consequence: The monthly redeploy that keeps Swap open will stop at the same check. For a fingerprint mismatch, follow the header of scripts/check-serverless-cli.mjs and get the new values to main; for a tag that prod does not run, finish that release's deploy.

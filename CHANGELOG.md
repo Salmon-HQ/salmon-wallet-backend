@@ -2,6 +2,10 @@
 
 All notable, user-visible changes to this API are recorded here, newest first. Releases are tag-driven (`prod/vX.Y.Z` from `main`, matching `package.json#version` — see `docs/DEPLOY.md`). Each release entry should list contract-relevant changes: new/changed/removed endpoints, response-shape changes, provider or behavior changes observable by clients.
 
+## 0.28.2 — 2026-12-17
+
+- No API change. The deploy accepts the installer Serverless, Inc. publishes today, so the monthly redeploy that renews the country database runs again; without it Swap is refused everywhere once that database is 45 days old.
+
 ## 0.28.1 — 2026-11-21
 
 - Security fixes; no response shape changes.
