@@ -19,7 +19,6 @@ flowchart TD
   n6["src/services/solana/providers/triton-provider.js"]
   s0{{"Triton One (asset index)"}}
   s1{{"Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)"}}
-  s2{{"Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client"}}
   e0[/"400 bad_request"/]
   e1[/"404 nft_not_found"/]
   e2[/"422 transfer_not_supported"/]
@@ -35,15 +34,14 @@ flowchart TD
   n6 --> s0
   n4 --> s1
   n6 --> s1
-  n4 --> s2
   n2 -.->|"The owner or destination query parameter is missing, or the owner, the destination or the mint is not a Solana address."| e0
   n2 -.->|"The asset index has no such asset, answers with an error instead of a result, or the network has no asset index (testnet)."| e1
   n2 -.->|"The token has decimals above zero or the index calls it fungible, it is a Metaplex Core asset, or its on-chain metadata names no token standard."| e2
   n2 -.->|"The asset index names a holder other than the owner in the request, the owner has no token account for the NFT, or a compressed NFT's leaf belongs to someone else."| e3
   n2 -.->|"The transfer does not fit in one transaction."| e4
-  n2 -.->|"The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open."| e5
+  n2 -.->|"The request's time budget is spent, or the shared rate limit of Triton or of the Solana node is exhausted, or its circuit is open."| e5
   n2 -.->|"The builder returns nothing."| e6
-  n2 -.->|"The Solana node fails or refuses a read the builder makes directly."| e7
+  n2 -.->|"The Solana node answers a read the builder makes with an error, or keeps failing through the provider client's retries."| e7
   n2 --> r0
 ```
 
@@ -60,7 +58,7 @@ flowchart TD
 | Files | `src/routes/solana/solana-nft-router.js` → `src/controllers/solana/solana-nft-controller.js` → `src/services/solana/solana-nft-service.js` → `src/services/solana/nft-transfer-service.js` | check |
 | Order of the files as the flow | as listed in Files | reviewer |
 | Response | written by the controller handler `transferTransaction`, no resource file | check |
-| Provider choice | The request names the NFT (its mint address in the path), the owner and the destination (query parameters). The mint address goes to Triton's asset index, which says what kind of token it is and who holds it; neither address is sent there. The builder then talks to the network's Solana node directly, Triton where Triton hosts the network (mainnet; devnet when TRITON_RPC_URL_DEVNET is set), the public Solana cluster elsewhere, to read the NFT's accounts with the owner's address and a recent block reference; a compressed NFT's proof is read from Triton the same direct way. The destination address is written into the transaction and sent nowhere else. On testnet, which has no asset index, the lookup finds nothing and the request is answered 404. | reviewer |
+| Provider choice | The request names the NFT (its mint address in the path), the owner and the destination (query parameters). The mint address goes to Triton's asset index, which says what kind of token it is and who holds it; neither address is sent there. The builder then talks to the network's Solana node, Triton where Triton hosts the network (mainnet; devnet when TRITON_RPC_URL_DEVNET is set), the public Solana cluster elsewhere, to read the NFT's accounts with the owner's address and a recent block reference; a compressed NFT's proof is read from Triton's asset index. Every one of these reads goes through the provider client, so it counts against the same request time budget, shared rate limit and circuit as the rest of the traffic to that node. The destination address is written into the transaction and sent nowhere else. On testnet, which has no asset index, the lookup finds nothing and the request is answered 404. | reviewer |
 | Cache | none | reviewer |
 | Rate-limit tier | tx | check |
 | Limit firewall | In production the AWS firewall in front of the API caps each IP per 60 seconds, on every path and more tightly on the paths that call a provider, this one included (custom.wafRateLimitPerIp and custom.wafProviderPathsLimitPerIp in serverless.yml). | reviewer |
@@ -80,7 +78,6 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | --- | --- | --- | --- | --- |
 | Triton One (asset index) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js` | - |
 | Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far) | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
-| Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client | none, `src/services/solana/nft-transfer-service.js` | none | `src/services/solana/nft-transfer-service.js` | - |
 
 ## On failure
 
@@ -89,9 +86,9 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The token has decimals above zero or the index calls it fungible, it is a Metaplex Core asset, or its on-chain metadata names no token standard. → The request is answered 422 before any transaction is returned, so a token balance is never moved by this route. Codes: `transfer_not_supported`.
 - The asset index names a holder other than the owner in the request, the owner has no token account for the NFT, or a compressed NFT's leaf belongs to someone else. → The request is answered 422 so the wallet can drop the NFT from its list. When the index names no holder, this first check is skipped; the builder still reads the NFT through the owner's own token account (a compressed NFT through its leaf owner), and the owner is the only authority in the transaction. Codes: `nft_not_owned`.
 - The transfer does not fit in one transaction. → The request is answered 422. Codes: `transfer_transaction_too_large`.
-- The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
+- The request's time budget is spent, or the shared rate limit of Triton or of the Solana node is exhausted, or its circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - The builder returns nothing. → The request is answered 500 transfer_transaction. Codes: `transfer_transaction`.
-- The Solana node fails or refuses a read the builder makes directly. → The error is not caught on the way to the response, so the request is answered 500. Codes: `server_error`.
+- The Solana node answers a read the builder makes with an error, or keeps failing through the provider client's retries. → The error is not caught on the way to the response, so the request is answered 500. Codes: `server_error`.
 
 ## Errors
 
@@ -114,8 +111,6 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
 
 - `src/repositories/solana/nft-metadata-repository.js`, not called: Reached through the listing's metadata step in solana-nft-service.js; the transfer reads the asset straight from the index and never fetches an NFT's off-chain document.
-- `src/services/solana/burn-service.js`, not called: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
-- `src/services/solana/nft-transfer-service.js`, declared as "Solana node of the network, and Triton's asset index for a compressed NFT's proof, called directly without the provider client"
 
 ## What the check cannot judge
 

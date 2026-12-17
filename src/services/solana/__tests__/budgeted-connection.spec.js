@@ -145,4 +145,27 @@ describe('createBudgetedConnection', () => {
     await expect(connection.getSlot()).rejects.toThrow(/time budget is spent/);
     expect(global.fetch).not.toHaveBeenCalled();
   });
+
+  it('keeps the refusal, status and code, through a blockhash read', async () => {
+    global.fetch = rpcAnswer({});
+    const connection = createBudgetedConnection('https://rpc.example', testnet(-1));
+
+    await expect(connection.getLatestBlockhash()).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'request_budget_exhausted',
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('leaves any other blockhash failure as web3.js reports it', async () => {
+    global.fetch = jest.fn(
+      async () =>
+        new global.Response(
+          '{"jsonrpc":"2.0","id":"x","error":{"code":-32005,"message":"node is behind"}}'
+        )
+    );
+    const connection = createBudgetedConnection('https://rpc.example', testnet());
+
+    await expect(connection.getLatestBlockhash()).rejects.toThrow(/failed to get recent blockhash/);
+  });
 });

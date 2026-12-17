@@ -71,9 +71,6 @@ jest.mock('@solana/web3.js', () => {
     }
   }
   return {
-    Connection: jest.fn(() => ({
-      getLatestBlockhash: mockGetLatestBlockhash,
-    })),
     PublicKey: MockPublicKey,
     Transaction: jest.fn(() => ({
       add: jest.fn().mockReturnThis(),
@@ -83,6 +80,13 @@ jest.mock('@solana/web3.js', () => {
     TransactionInstruction: jest.fn((args) => ({ kind: 'tx-instruction', ...args })),
   };
 });
+
+jest.mock('../budgeted-connection', () => ({
+  createBudgetedConnection: jest.fn((rpcUrl) => ({
+    rpcEndpoint: rpcUrl,
+    getLatestBlockhash: (...args) => mockGetLatestBlockhash(...args),
+  })),
+}));
 
 jest.mock('../address-lookup-table-service', () => ({
   createLookupTableFallbackTransactions: (...args) =>
@@ -314,7 +318,9 @@ describe('burn-service', () => {
       expect.any(Function)
     );
     // The proof lookup runs against the URL the resolver picked, not locals.nodeUrl.
-    expect(mockCreateUmi).toHaveBeenCalledWith('https://das.example.com');
+    expect(mockCreateUmi).toHaveBeenCalledWith(
+      expect.objectContaining({ rpcEndpoint: 'https://das.example.com' })
+    );
   });
 
   test('uses burnV1 for supported programmable NFTs', async () => {

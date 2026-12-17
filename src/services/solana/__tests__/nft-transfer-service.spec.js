@@ -59,6 +59,13 @@ jest.mock('@metaplex-foundation/umi-web3js-adapters', () => ({
   fromWeb3JsPublicKey: jest.fn((value) => value.toBase58()),
 }));
 
+jest.mock('../budgeted-connection', () => ({
+  createBudgetedConnection: jest.fn((rpcUrl) => ({
+    rpcEndpoint: rpcUrl,
+    getLatestBlockhash: jest.fn(),
+  })),
+}));
+
 jest.mock('../providers', () => ({
   dispatchDasRpc: (...args) => mockDispatchDasRpc(...args),
 }));
@@ -126,7 +133,9 @@ describe('nft-transfer-service', () => {
       expect.any(Function)
     );
     // The proof lookup runs against the URL the resolver picked, not locals.nodeUrl.
-    expect(mockCreateUmi).toHaveBeenCalledWith('https://das.example.com');
+    expect(mockCreateUmi).toHaveBeenCalledWith(
+      expect.objectContaining({ rpcEndpoint: 'https://das.example.com' })
+    );
     expect(result).toEqual({ transaction: 'transfer-transaction' });
   });
 

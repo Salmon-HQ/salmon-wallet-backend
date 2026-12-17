@@ -18,7 +18,9 @@
  * `upstream_rate_limited`); a 429 or 5xx answer is thrown with
  * `error.response.status` so the provider layer classifies it (a 5xx counts
  * toward the breaker, a 429 does not); and the body is read inside the call,
- * so a node trickling it is cut off at the deadline too.
+ * so a node trickling it is cut off at the deadline too. A refusal keeps its
+ * status and code through the blockhash reads, which web3.js would otherwise
+ * rewrap as a plain Error.
  */
 
 const { Connection } = require('@solana/web3.js');
@@ -40,6 +42,27 @@ const fetchBuffered = async (input, init, signal) => {
   });
 };
 
+// web3.js rethrows a failed blockhash read as a new Error holding only the
+// text of the first, which turns a 503 refusal of the plumbing into a 500.
+const keepRefusal = (last) => (error) => {
+  throw last.refusal && error.message.includes(last.refusal.message) ? last.refusal : error;
+};
+
+class BudgetedConnection extends Connection {
+  constructor(rpcUrl, config, last) {
+    super(rpcUrl, config);
+    this.lastRefusal = last;
+  }
+
+  getLatestBlockhash(...args) {
+    return super.getLatestBlockhash(...args).catch(keepRefusal(this.lastRefusal));
+  }
+
+  getLatestBlockhashAndContext(...args) {
+    return super.getLatestBlockhashAndContext(...args).catch(keepRefusal(this.lastRefusal));
+  }
+}
+
 /**
  * @param {string} rpcUrl
  * @param {Object} locals - request locals carrying `deadline` and
@@ -50,16 +73,24 @@ const fetchBuffered = async (input, init, signal) => {
 const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
   const environment = locals?.network?.environment || 'mainnet';
   const profile = tritonClient.isConfigured(environment) ? 'triton' : 'solana-public';
-  return new Connection(rpcUrl, {
-    commitment,
-    disableRetryOnRateLimit: true,
-    fetch: (input, init) =>
-      providerCall(profile, ({ signal }) => fetchBuffered(input, init, signal), {
-        locals,
-        environment,
-        operationName: `${profile} RPC (connection)`,
-      }),
-  });
+  const last = {};
+  return new BudgetedConnection(
+    rpcUrl,
+    {
+      commitment,
+      disableRetryOnRateLimit: true,
+      fetch: (input, init) =>
+        providerCall(profile, ({ signal }) => fetchBuffered(input, init, signal), {
+          locals,
+          environment,
+          operationName: `${profile} RPC (connection)`,
+        }).catch((error) => {
+          if (error.errorCode) last.refusal = error;
+          throw error;
+        }),
+    },
+    last
+  );
 };
 
 module.exports = { createBudgetedConnection };
