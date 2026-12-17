@@ -72,7 +72,11 @@ describe('providerCall', () => {
       response: { status: 502 },
     });
     expect(fn).toHaveBeenCalledTimes(1);
-    expect(limiter.acquire).toHaveBeenCalledWith(expect.anything(), undefined, { maxWaitMs: 0 });
+    expect(limiter.acquire).toHaveBeenCalledWith(
+      expect.anything(),
+      { deadline: expect.any(Number) },
+      { maxWaitMs: 0 }
+    );
   });
 
   it('does not retry a 4xx and does not count it against the breaker', async () => {
@@ -91,6 +95,24 @@ describe('providerCall', () => {
     );
     expect(fn).toHaveBeenCalledTimes(1);
     expect(breaker.recordFailure).not.toHaveBeenCalled(); // 429 is the provider's throttle
+  });
+
+  it('outside a request, one budget covers the call with its retries', async () => {
+    jest.useFakeTimers();
+    const { getProfile } = require('../profiles');
+    getProfile.mockReturnValueOnce({
+      ...getProfile(),
+      retry: { maxAttempts: 10, baseMs: 2000, maxMs: 60000, honorRetryAfter: false },
+    });
+    const fn = jest.fn().mockRejectedValue(http(502));
+
+    const failed = expect(providerCall('stub', fn)).rejects.toThrow('status 502');
+    await jest.advanceTimersByTimeAsync(120000);
+    await failed;
+    jest.useRealTimers();
+
+    // Waits of 2, 4 and 8 s fit the default 25 s; the next, 16 s, does not.
+    expect(fn).toHaveBeenCalledTimes(4);
   });
 
   it('refuses to start once the budget is spent', async () => {

@@ -72,10 +72,13 @@ const record = ({ name, environment, error, retries, throttleWaitMs, opened }) =
 const providerCall = async (
   name,
   fn,
-  { locals, environment, operationName = name, noWait = false } = {}
+  { locals: given, environment, operationName = name, noWait = false } = {}
 ) => {
   const profile = getProfile(name);
-  const env = environment || locals?.network?.environment || 'global';
+  const env = environment || given?.network?.environment || 'global';
+  // The deadline is fixed here. A caller outside a request has none, and a
+  // budget read anew at every step would never run out under the retries.
+  const locals = { ...given, deadline: Date.now() + remainingMs(given) };
   let retries = 0;
   let throttleWaitMs = 0;
 

@@ -7,8 +7,9 @@
  * A call deep in a service that has no `locals` to pass still gets the
  * request's deadline from the context — without it each such call started a
  * fresh 25 s budget and a hung provider held the request past API Gateway's
- * cut-off. Callers outside any request (jobs, tests) get a fresh default
- * budget so the same code path works there.
+ * cut-off. Outside any request (jobs, tests) `remainingMs` answers a whole
+ * default budget every time it is asked, so `providerCall` fixes one deadline
+ * when it starts and its retries count down against that.
  *
  * Default 25 s: API Gateway gives up at 29 s.
  */
