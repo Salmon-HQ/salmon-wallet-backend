@@ -12,9 +12,21 @@ const { getFromCache, storeInCache } = require('../../../infrastructure/cache/ca
 const repository = require('../nft-metadata-repository');
 
 const dns = require('dns');
-const { isBlockedAddress: isBlockedIp } = require('../../../infrastructure/dapp-url-guard');
 
 const { guardedLookup, asMetadataObject } = repository.__testing;
+
+// What the connection path answers for a name that resolves to `ip`.
+const isBlockedIp = (ip) => {
+  const lookup = jest
+    .spyOn(dns, 'lookup')
+    .mockImplementation((host, options, done) => done(null, ip, 4));
+  let refused;
+  guardedLookup('metadata.example', {}, (error) => {
+    refused = error?.code === 'BLOCKED_ADDRESS';
+  });
+  lookup.mockRestore();
+  return refused;
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -25,7 +37,7 @@ beforeEach(() => {
 // The json_uri is attacker-controlled — anyone can mint an NFT pointing at an
 // internal address — so this guard is the thing standing between the indexer
 // and an SSRF pivot into cloud instance metadata.
-describe('isBlockedIp', () => {
+describe('a name that resolves to an address', () => {
   test.each([
     ['169.254.169.254', 'cloud instance metadata'],
     ['127.0.0.1', 'loopback'],
@@ -94,6 +106,32 @@ describe('guardedLookup', () => {
     ]);
 
     expect((await lookup('metadata.example')).error).toMatchObject({ code: 'BLOCKED_ADDRESS' });
+  });
+
+  test('refuses a name that resolves to no address', async () => {
+    resolveTo([[]]);
+
+    expect((await lookup('metadata.example')).error).toMatchObject({ code: 'BLOCKED_ADDRESS' });
+  });
+
+  test('passes a lookup failure on, and takes the callback in place of the options', () => {
+    const failure = Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' });
+    jest.spyOn(dns, 'lookup').mockImplementation((host, options, done) => done(failure));
+    const done = jest.fn();
+
+    guardedLookup('metadata.example', done);
+
+    expect(done).toHaveBeenCalledWith(failure);
+  });
+
+  test('is the lookup of both agents every fetch goes out through', async () => {
+    http.get.mockResolvedValue({ data: {} });
+
+    await repository.getOffchainMetadata('https://metadata.example/x.json', {});
+
+    const [, { httpsAgent, httpAgent }] = http.get.mock.calls[0];
+    expect(httpsAgent.options.lookup).toBe(guardedLookup);
+    expect(httpAgent.options.lookup).toBe(guardedLookup);
   });
 
   test('hands a public address through', async () => {

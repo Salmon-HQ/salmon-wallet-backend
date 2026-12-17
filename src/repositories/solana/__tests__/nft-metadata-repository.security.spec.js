@@ -10,7 +10,21 @@
  */
 
 const fc = require('fast-check');
-const { isBlockedAddress: isBlockedIp } = require('../../../infrastructure/dapp-url-guard');
+const dns = require('dns');
+const { guardedLookup } = require('../nft-metadata-repository').__testing;
+
+// What the connection path answers for a name that resolves to `ip`.
+const isBlockedIp = (ip) => {
+  const lookup = jest
+    .spyOn(dns, 'lookup')
+    .mockImplementation((host, options, done) => done(null, ip, 4));
+  let refused;
+  guardedLookup('metadata.example', {}, (error) => {
+    refused = error?.code === 'BLOCKED_ADDRESS';
+  });
+  lookup.mockRestore();
+  return refused;
+};
 
 const hexMapped = (ipv4) => {
   const [a, b, c, d] = ipv4.split('.').map(Number);

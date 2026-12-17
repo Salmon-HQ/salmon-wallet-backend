@@ -14,8 +14,8 @@
  * SECURITY: the URI is attacker-controlled. Anyone can mint an NFT whose
  * `json_uri` points at an internal address, which would turn this into an SSRF
  * pivot (`169.254.169.254` is the cloud instance-metadata endpoint). Every
- * connection therefore resolves through `guardedLookup`, which refuses private,
- * loopback, and link-local addresses. Because the guard sits in the agent's DNS
+ * connection therefore resolves through `guardedLookup`, which refuses every
+ * address `isBlockedAddress` (`infrastructure/dapp-url-guard`) refuses. Because the guard sits in the agent's DNS
  * lookup rather than in a URL check, it also covers redirect hops and defeats
  * DNS rebinding — the IP we validate is the IP we connect to.
  *
@@ -95,8 +95,9 @@ const guardedLookup = (hostname, options, callback) => {
 
     const resolved = Array.isArray(address) ? address : [{ address, family }];
     const blocked = resolved.find((entry) => isBlockedAddress(entry.address));
-    if (blocked) {
-      const denied = new Error(`Refusing to fetch NFT metadata from ${blocked.address}`);
+    // No address at all is refused too: `net` throws on an empty answer.
+    if (blocked || resolved.length === 0) {
+      const denied = new Error(`Refusing to fetch NFT metadata from ${blocked?.address}`);
       denied.code = 'BLOCKED_ADDRESS';
       return done(denied);
     }

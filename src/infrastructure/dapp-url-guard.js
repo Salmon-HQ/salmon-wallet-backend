@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * SSRF guard for the dApp metadata fetcher.
+ * SSRF guard for every fetch of a URL someone else chose: the dApp metadata
+ * fetcher uses all of it, the NFT metadata fetch uses `isBlockedAddress`.
  *
  * `GET /v1/dapp/metadata` fetches a URL supplied by an unauthenticated caller,
  * so without a guard the Lambda is a general-purpose HTTP client for whoever
@@ -31,8 +32,8 @@ class DappUrlError extends Error {
 /**
  * IPv4 ranges that must never be fetched: unspecified, private, shared CGNAT,
  * loopback, link-local (which covers cloud metadata at 169.254.169.254),
- * IETF protocol assignments, benchmarking, multicast and reserved.
- * Each entry is `[firstOctet, predicate]` for a cheap lookup.
+ * IETF protocol assignments, documentation (192.0.2.0/24), benchmarking,
+ * multicast and reserved.
  */
 const isBlockedIpv4 = (address) => {
   const [a, b, c] = address.split('.').map(Number);
