@@ -94,12 +94,14 @@ const PROFILES = {
     breaker: BREAKER_DEFAULT,
   },
   // US Treasury SDN list: one download a day by `refreshSanctionsJob`, which
-  // gives the call its own one-minute deadline. No retry: the job runs again
-  // tomorrow and the set held stays. No breaker: one call a day never reaches
-  // a count of failures.
+  // gives the call this time as its own deadline. 100 s for the whole
+  // download, inside the function's 120 s: the limit it replaced was 60 s
+  // without data, so a slow download that kept arriving could take longer.
+  // No retry: the job runs again tomorrow and the set held stays. No breaker:
+  // one call a day never reaches a count of failures.
   'ofac-sdn': {
     tier: () => ({ rps: 1, burst: 2 }),
-    timeoutMs: 60000,
+    timeoutMs: 100000,
     retry: RETRY_NONE,
     breaker: null,
   },

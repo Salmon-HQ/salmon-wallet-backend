@@ -5,6 +5,7 @@ const repository = require('../repositories/shared/coingecko-repository');
 const sanctionsRepository = require('../repositories/shared/sanctions-repository');
 const { redis } = require('../infrastructure/data-source');
 const { providerCall } = require('../infrastructure/providers/provider-client');
+const { getProfile } = require('../infrastructure/providers/profiles');
 const { BASE_ENDPOINT, apiHeaders } = require('../services/shared/coingecko-service');
 const skrStaking = require('../services/solana/skr-staking-service');
 const NETWORKS = require('../infrastructure/networks');
@@ -26,6 +27,10 @@ const DEFAULT_SYMBOLS = {
 
 const COINGECKO_RATE_LIMIT = 200;
 const PRICE_TIMEOUT_MS = 2000;
+// One try, and only on a token free now: the profile's retries are sized for a
+// request, and here they would outlast the function and could open, in one
+// run, the breaker the API reads CoinGecko through. The next run is the retry.
+const ONE_TRY = { noWait: true };
 
 /**
  * Scheduled job: fetch the CoinGecko token list for a single platform
@@ -83,7 +88,7 @@ const fetchTokens = async () => {
         timeout,
         signal,
       }),
-    { environment: 'global', operationName: 'CoinGecko token list' }
+    ONE_TRY
   );
   return data;
 };
@@ -262,7 +267,7 @@ const getPrices = async (tokensToUpdate) => {
         signal,
         headers: apiHeaders(),
       }),
-    { environment: 'global', operationName: 'CoinGecko prices' }
+    ONE_TRY
   );
 
   return tokensToUpdate.map((token) => ({
@@ -277,9 +282,6 @@ const SDN_CSV_URL =
 const DIGITAL_CURRENCY_ADDRESS = /Digital Currency Address - [A-Z0-9]+ ([A-Za-z0-9]+)/g;
 /** A new list below this share of the previous one is refused as truncated. */
 const SANCTIONS_MIN_RATIO = 0.5;
-// The download gets a minute. A job has no request deadline, and without one
-// of its own the provider client would cut it at a request's 25 s.
-const SDN_BUDGET_MS = 60000;
 
 /**
  * Every `Digital Currency Address - <SYMBOL> <address>` value in the SDN
@@ -308,11 +310,9 @@ module.exports.refreshSanctionsJob = async () => {
       'ofac-sdn',
       ({ timeout, signal }) =>
         http.get(SDN_CSV_URL, { responseType: 'text', maxRedirects: 5, timeout, signal }),
-      {
-        locals: { deadline: Date.now() + SDN_BUDGET_MS },
-        environment: 'global',
-        operationName: 'SDN list',
-      }
+      // A job has no request deadline, and without one of its own the provider
+      // client would cut the download at a request's 25 s.
+      { locals: { deadline: Date.now() + getProfile('ofac-sdn').timeoutMs } }
     );
     const addresses = parseSdnAddresses(typeof data === 'string' ? data : '');
     if (addresses.length === 0)

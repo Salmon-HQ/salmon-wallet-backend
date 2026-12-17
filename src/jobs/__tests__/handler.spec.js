@@ -26,7 +26,7 @@ jest.mock('../../infrastructure/data-source', () => ({
   },
 }));
 
-// The provider client is real; its stores and its waits are replaced.
+// The provider client is real; only its stores are replaced.
 jest.mock('../../infrastructure/providers/circuit-breaker', () => ({
   check: jest.fn(),
   recordSuccess: jest.fn(),
@@ -36,10 +36,6 @@ jest.mock('../../infrastructure/providers/shared-rate-limiter', () => ({
   acquire: jest.fn().mockResolvedValue(0),
 }));
 jest.mock('../../infrastructure/providers/metrics', () => ({ emit: jest.fn() }));
-jest.mock('../../infrastructure/rate-limiting/rate-limiter', () => ({
-  ...jest.requireActual('../../infrastructure/rate-limiting/rate-limiter'),
-  sleep: jest.fn().mockResolvedValue(undefined),
-}));
 
 const http = require('axios');
 const breaker = require('../../infrastructure/providers/circuit-breaker');
@@ -250,32 +246,40 @@ describe('jobs/handler', () => {
       expect(options.signal).toBeInstanceOf(AbortSignal);
     });
 
-    it('refreshSanctionsJob keeps the minute its download had, past the 25 s a request gets', async () => {
+    it('refreshSanctionsJob gives its download 100 s, past the 25 s a request gets', async () => {
       http.get.mockResolvedValue({ data: SDN_FIXTURE });
 
       await handler.refreshSanctionsJob();
 
       expect(profilesUsed()).toEqual(['ofac-sdn']);
       const [, options] = http.get.mock.calls[0];
-      expect(options.timeout).toBeGreaterThan(55000);
-      expect(options.timeout).toBeLessThanOrEqual(60000);
+      expect(options.timeout).toBeGreaterThan(95000);
+      expect(options.timeout).toBeLessThanOrEqual(100000);
       expect(options.signal).toBeInstanceOf(AbortSignal);
     });
 
-    it('a failed CoinGecko read is tried again and counts toward the breaker', async () => {
-      http.get
-        .mockRejectedValueOnce(
+    it.each(['listTokensJob', 'refreshPricesJob'])(
+      '%s tries CoinGecko once and never waits for a token: its next run is the retry',
+      async (job) => {
+        http.get.mockRejectedValue(
           Object.assign(new Error('bad gateway'), { response: { status: 502 } })
-        )
-        .mockResolvedValue({ data: [] });
-      repository.getTokensList.mockResolvedValue(null);
+        );
+        repository.getTokensList.mockResolvedValue(
+          job === 'listTokensJob' ? null : [{ id: 'bitcoin', last_updated: null }]
+        );
+        repository.getTokensPrices.mockResolvedValue([]);
 
-      await handler.listTokensJob({ platform: 'bitcoin' });
+        await expect(handler[job]({ platform: 'bitcoin' })).resolves.toMatchObject({
+          statusCode: 200,
+        });
 
-      expect(http.get).toHaveBeenCalledTimes(2);
-      expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
-      expect(repository.saveTokensList).toHaveBeenCalled();
-    });
+        expect(http.get).toHaveBeenCalledTimes(1);
+        expect(limiter.acquire.mock.calls[0][2]).toEqual({ maxWaitMs: 0 });
+        expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
+        expect(repository.saveTokensList).not.toHaveBeenCalled();
+        expect(repository.saveTokensPrices).not.toHaveBeenCalled();
+      }
+    );
 
     it('the sanctions download is tried once: tomorrow runs again, and the set held stays', async () => {
       http.get.mockRejectedValue(
@@ -288,21 +292,26 @@ describe('jobs/handler', () => {
       expect(sanctionsRepository.replaceLocalList).not.toHaveBeenCalled();
     });
 
-    it('no CoinGecko call leaves while its breaker is open, and the job still ends', async () => {
-      open();
-      repository.getTokensList.mockResolvedValue(null);
+    it.each([
+      ['listTokensJob', null],
+      ['refreshPricesJob', null],
+      ['refreshPricesJob', [{ id: 'bitcoin', last_updated: null }]],
+    ])(
+      '%s makes no CoinGecko call while its breaker is open, and still ends (list held: %j)',
+      async (job, list) => {
+        open();
+        repository.getTokensList.mockResolvedValue(list);
+        repository.getTokensPrices.mockResolvedValue([]);
 
-      await expect(handler.listTokensJob({ platform: 'bitcoin' })).resolves.toMatchObject({
-        statusCode: 200,
-      });
-      await expect(handler.refreshPricesJob({ platform: 'bitcoin' })).resolves.toMatchObject({
-        statusCode: 200,
-      });
+        await expect(handler[job]({ platform: 'bitcoin' })).resolves.toMatchObject({
+          statusCode: 200,
+        });
 
-      expect(http.get).not.toHaveBeenCalled();
-      expect(repository.saveTokensList).not.toHaveBeenCalled();
-      expect(repository.saveTokensPrices).not.toHaveBeenCalled();
-    });
+        expect(http.get).not.toHaveBeenCalled();
+        expect(repository.saveTokensList).not.toHaveBeenCalled();
+        expect(repository.saveTokensPrices).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('recordSkrSharePriceJob', () => {
