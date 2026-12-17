@@ -9,7 +9,8 @@ on:
   # is redeployed as it is, so each month's database ships with no release.
   # That run waits for nobody: it only redeploys the release prod already runs.
   schedule:
-    - cron: '30 6 2 * *'
+    # Twice: GitHub drops scheduled runs under load, and the run is safe to repeat.
+    - cron: '30 6 2,9 * *'
 
 permissions: {}
 
@@ -35,8 +36,6 @@ jobs:
           fetch-depth: 0
       - name: Pick the tag
         id: pick
-        env:
-          API: ${{ vars.PROD_API_URL || 'https://te4x28v8e0.execute-api.us-east-1.amazonaws.com/prod' }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             tag="$(git tag --list 'prod/v*' --sort=-v:refname | head -n 1)"
@@ -46,18 +45,6 @@ jobs:
           if [ -z "$tag" ]; then
             echo "::error::No prod/v* tag to deploy."
             exit 1
-          fi
-          # The monthly run deploys with no approval, so it may only repeat a
-          # release that was approved: the newest tag has to be the version
-          # prod reports. A newer tag is a release whose own deploy has not
-          # finished, and it goes out through that deploy, not through here.
-          # An unreachable prod leaves `live` empty and stops the run too.
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            live="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status" | jq -r '.version')"
-            if [ "prod/v${live}" != "$tag" ]; then
-              echo "::error::The newest tag is ${tag} and prod runs '${live}'. The monthly run only redeploys what prod runs: finish that release's own deploy first."
-              exit 1
-            fi
           fi
           echo "Deploying ${tag}"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
@@ -75,7 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.target.outputs.tag }}
+          ref: ${{ needs.target.outputs.sha }}
       - name: Use Node.js from .nvmrc
         # v7.0.0. Cache is safe here: verify publishes nothing — it only gates.
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # zizmor: ignore[cache-poisoning]
@@ -137,13 +124,43 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      deployments: read
 
     steps:
+      # The commit `target` resolved, not the tag's name: a tag moved while
+      # `verify` ran is not what gets built.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.target.outputs.tag }}
+          ref: ${{ needs.target.outputs.sha }}
+
+      # The monthly run deploys with no approval, so it may only repeat the
+      # release a maintainer approved last: this commit has to be the one the
+      # last prod/v* deploy to `production` shipped, that deploy has to have
+      # succeeded, and prod has to report its version (it does not after a
+      # manual rollback). Anything else is a release that goes out through its
+      # own tag. Here and not in `target`, so a re-run of an old run's failed
+      # jobs is checked against today's prod. An unreachable prod or API
+      # leaves a value empty and stops the run.
+      - name: The monthly run repeats the approved release
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: https://te4x28v8e0.execute-api.us-east-1.amazonaws.com/prod
+          TAG: ${{ needs.target.outputs.tag }}
+        run: |
+          approved="$(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=production&per_page=30" \
+            --jq '[.[] | select(.ref | startswith("prod/v"))][0] | "\(.id) \(.ref) \(.sha)"')"
+          read -r id ref sha <<<"$approved"
+          state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" --jq '.[0].state')"
+          live="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status" | jq -r '.version')"
+          head="$(git rev-parse HEAD)"
+          echo "Last release deploy: ${ref} at ${sha} (${state}); prod runs ${live}; this checkout is ${TAG} at ${head}"
+          if [ "$state" != "success" ] || [ "$ref" != "$TAG" ] || [ "$sha" != "$head" ] || [ "prod/v${live}" != "$TAG" ]; then
+            echo "::error::The monthly run only redeploys the release approved last and still live. Finish that release's own deploy (its tag, with approval)."
+            exit 1
+          fi
       - name: Use Node.js from .nvmrc
         # v7.0.0. Deliberately NO dependency cache: this job publishes to
         # prod, and a poisoned cache entry could reach the shipped artifact.
@@ -184,8 +201,7 @@ jobs:
         run: npm run serverless:deploy
         env:
           SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
-          # The commit of the tag: on the monthly run github.sha is main's.
-          GITHUB_SHA: ${{ needs.target.outputs.sha }}
+          GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
 
       # Again after the deploy: fails if the CLI fetched another release while
@@ -243,4 +259,4 @@ jobs:
     uses: $/.github/workflows/report-scheduled-failure.yml
     with:
       title: Monthly prod redeploy failed
-      consequence: Prod keeps last month's country database, and Swap closes for everyone once it is 45 days old. Read the failed step, fix its cause on main, and push the tag again or rerun this workflow.
+      consequence: Prod keeps last month's country database, and Swap closes for everyone once it is 45 days old. Read the failed step. A cause in the released code (the installer fingerprints, for one) needs a new release, tagged and approved; a passing one (a download, a timeout) is fixed by re-running the failed jobs.
