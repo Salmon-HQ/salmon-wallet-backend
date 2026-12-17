@@ -1704,6 +1704,10 @@ const page = (root, file, contract, byId, names, context, routes) => {
     networks: contract.networks === 'none' ? [] : sorted(list(contract.networks)),
     triggers: sorted(triggersOf(contract)),
     parties: sorted(systems.map((system) => system.name)),
+    // What a client can be answered, so the wallet's check can hold a message for each code.
+    errors: list(contract.errors)
+      .map(({ status, code: name }) => ({ status, code: name }))
+      .sort((a, b) => a.status - b.status || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)),
   };
   return { text, index, entry };
 };

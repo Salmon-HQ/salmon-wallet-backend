@@ -15,6 +15,32 @@
       ],
       "parties": [
         "Google Analytics 4 (Measurement Protocol, only with the ga4 sink)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "events_array_required"
+        },
+        {
+          "status": 400,
+          "code": "install_id_required"
+        },
+        {
+          "status": 400,
+          "code": "invalid_json"
+        },
+        {
+          "status": 400,
+          "code": "no_valid_events"
+        },
+        {
+          "status": 403,
+          "code": "origin_not_allowed"
+        },
+        {
+          "status": 405,
+          "code": "method_not_allowed"
+        }
       ]
     },
     {
@@ -34,6 +60,32 @@
       "parties": [
         "blockstream.info (Esplora)",
         "mempool.space (Esplora)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -53,6 +105,36 @@
       "parties": [
         "blockstream.info (Esplora)",
         "mempool.space (Esplora)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 422,
+          "code": "utxo_set_too_large"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -70,7 +152,25 @@
       "triggers": [
         "GET /v1/solana-{env}/powerups/availability"
       ],
-      "parties": []
+      "parties": [],
+      "errors": [
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "network_catalog_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
     },
     {
       "id": "coingecko-market-data",
@@ -89,6 +189,48 @@
       ],
       "parties": [
         "CoinGecko"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 404,
+          "code": "chart_not_found"
+        },
+        {
+          "status": 404,
+          "code": "info_not_found"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -104,6 +246,36 @@
       ],
       "parties": [
         "The website the wallet is connecting to (the url the request names)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_url"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 502,
+          "code": "dapp_unreachable"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        }
       ]
     },
     {
@@ -130,6 +302,36 @@
         "TrustWallet asset CDN (token logos, only when the caller asks for include=logo)",
         "blockstream.info (Esplora)",
         "mempool.space (Esplora)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -153,6 +355,20 @@
       ],
       "parties": [
         "CoinGecko (only its attribution text is read; the check reaches the file that holds it, and this route makes no call)"
+      ],
+      "errors": [
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "network_catalog_unavailable"
+        }
       ]
     },
     {
@@ -167,7 +383,17 @@
         "GET /health",
         "GET /status"
       ],
-      "parties": []
+      "parties": [],
+      "errors": [
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        }
+      ]
     },
     {
       "id": "solana-fungible-token-catalog",
@@ -187,6 +413,28 @@
       "parties": [
         "CoinGecko",
         "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"
+      ],
+      "errors": [
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -207,6 +455,52 @@
       "parties": [
         "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a burn does not get that far)",
         "Triton One (asset index, and the network's Solana node where Triton hosts it)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "nft_not_found"
+        },
+        {
+          "status": 422,
+          "code": "burn_not_supported"
+        },
+        {
+          "status": 422,
+          "code": "burn_transaction_too_large"
+        },
+        {
+          "status": 422,
+          "code": "nft_not_owned"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "burn_transaction"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -229,6 +523,36 @@
         "Phantom blocklist (GitHub)",
         "Public Solana cluster",
         "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "nfts_not_found"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -249,6 +573,52 @@
       "parties": [
         "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)",
         "Triton One (asset index, and the network's Solana node where Triton hosts it)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "nft_not_found"
+        },
+        {
+          "status": 422,
+          "code": "nft_not_owned"
+        },
+        {
+          "status": 422,
+          "code": "transfer_not_supported"
+        },
+        {
+          "status": 422,
+          "code": "transfer_transaction_too_large"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 500,
+          "code": "transfer_transaction"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -269,6 +639,64 @@
         "Public Solana cluster (the same reads where Triton does not host the network)",
         "TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)",
         "Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 400,
+          "code": "note_too_long"
+        },
+        {
+          "status": 403,
+          "code": "region_restricted"
+        },
+        {
+          "status": 403,
+          "code": "wallet_restricted"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 422,
+          "code": "simulation_failed"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 502,
+          "code": "provider_program_mismatch"
+        },
+        {
+          "status": 502,
+          "code": "provider_signer_mismatch"
+        },
+        {
+          "status": 503,
+          "code": "network_catalog_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "simulation_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -287,6 +715,36 @@
       "parties": [
         "CoinGecko",
         "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -307,6 +765,32 @@
       "parties": [
         "CoinGecko",
         "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -330,6 +814,92 @@
         "TRM Labs (sanctions screening on Jupiter rows; receives the wallet address)",
         "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)",
         "Triton One (the network's Solana node where Triton hosts it, for token accounts, the blockhash, recent priority fees, lookup tables and the simulation)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 403,
+          "code": "region_restricted"
+        },
+        {
+          "status": 403,
+          "code": "wallet_restricted"
+        },
+        {
+          "status": 404,
+          "code": "no_route"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 422,
+          "code": "insufficient_funds"
+        },
+        {
+          "status": 422,
+          "code": "insufficient_sol"
+        },
+        {
+          "status": 422,
+          "code": "simulation_failed"
+        },
+        {
+          "status": 422,
+          "code": "slippage_exceeded"
+        },
+        {
+          "status": 422,
+          "code": "token_not_supported"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 500,
+          "code": "swap_misconfigured"
+        },
+        {
+          "status": 502,
+          "code": "provider_bad_response"
+        },
+        {
+          "status": 502,
+          "code": "provider_fee_mismatch"
+        },
+        {
+          "status": 502,
+          "code": "provider_program_mismatch"
+        },
+        {
+          "status": 502,
+          "code": "provider_signer_mismatch"
+        },
+        {
+          "status": 503,
+          "code": "simulation_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -350,6 +920,36 @@
       "parties": [
         "CoinGecko (token list)",
         "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     },
     {
@@ -372,6 +972,32 @@
         "NFT metadata hosts (the address each NFT names for its off-chain document)",
         "Public Solana cluster",
         "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
       ]
     }
   ],
