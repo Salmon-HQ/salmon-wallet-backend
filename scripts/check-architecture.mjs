@@ -101,6 +101,34 @@ const keyFindings = (value, field, required, optional = [], keyField = () => fie
   ];
 };
 
+/**
+ * `allowed`: what a rule's finder reports and the owner accepts for good, each
+ * with its reason. Checked both ways like `exceptions`, never counted as left
+ * to fix.
+ */
+const allowedShape = ({ allowed, exceptions }, field) => {
+  const wellFormed =
+    Array.isArray(allowed) &&
+    allowed.every(
+      (item) =>
+        isMapping(item) &&
+        Object.keys(item).sort().join() === 'entry,why' &&
+        oneLine(item.entry) &&
+        oneLine(item.why)
+    );
+  if (!wellFormed)
+    return [
+      bad(field, 'is not a list of { entry, why }, each one line of text.', 'Write each as one.'),
+    ];
+  const entries = allowed.map((item) => item.entry);
+  const listed = isTextList(exceptions) ? exceptions : [];
+  if (new Set([...entries, ...listed]).size !== entries.length + new Set(listed).size)
+    return [
+      bad(field, 'repeats an entry, here or in exceptions.', 'Write each entry in one list, once.'),
+    ];
+  return [];
+};
+
 const TOP_KEYS = ['version', 'files', 'areas', 'outside', 'rules'];
 const COMMON_KEYS = ['id', 'kind', 'label', 'statement', 'fix', 'exceptionsNote', 'exceptions'];
 /** Per kind: the keys it adds that are required, then those that are optional. */
@@ -308,7 +336,7 @@ const ruleShape = (rule, n, { ids, labels }, areas) => {
   if (!isText(rule.kind) || !Object.hasOwn(KIND_KEYS, rule.kind))
     return [bad(field, 'has no known kind.', `Use one of ${Object.keys(KIND_KEYS).join(', ')}.`)];
   const [required, optional] = KIND_KEYS[rule.kind];
-  const errors = keyFindings(rule, field, [...COMMON_KEYS, ...required], optional);
+  const errors = keyFindings(rule, field, [...COMMON_KEYS, ...required], [...optional, 'allowed']);
   if ('id' in rule && !isText(rule.id))
     errors.push(bad(field, 'has an id that is not text.', 'Write the id as text.'));
   for (const key of ['label', 'statement', 'fix', 'exceptionsNote']) {
@@ -338,6 +366,7 @@ const ruleShape = (rule, n, { ids, labels }, areas) => {
     );
   else if ('exceptions' in rule && !exceptions.every(oneLine))
     errors.push(bad(`${field}.exceptions`, ...LINE_BREAK));
+  if ('allowed' in rule) errors.push(...allowedShape(rule, `${field}.allowed`));
   if (rule.kind === 'imports') {
     if (!('flow' in rule) && !('bans' in rule))
       errors.push(bad(field, 'has neither flow nor bans.', 'Add a flow, a bans list, or both.'));
@@ -646,7 +675,7 @@ export const check = (root, chains, loaded = loadBlueprint(root)) => {
       rule.kind === 'custom'
         ? CUSTOM[rule.finder]((routes ??= routesBothWays(root, chains, blueprint)))
         : FINDERS[rule.kind](root, files, rule, blueprint),
-      rule.exceptions,
+      [...rule.exceptions, ...(rule.allowed ?? []).map((item) => item.entry)],
       rule.label,
       rule.fix,
       BLUEPRINT_FILE
@@ -749,6 +778,12 @@ export const renderRules = (blueprint) => {
       ...KIND_BLOCKS[rule.kind](rule, blueprint),
       `Exceptions (${rule.exceptions.length}): ${rule.exceptionsNote}`,
       rule.exceptions.length ? bullets(rule.exceptions.map(code)) : 'None.',
+      ...(rule.allowed?.length
+        ? [
+            `Allowed by design (${rule.allowed.length}): the rule's finder reports these and they stay.`,
+            bullets(rule.allowed.map(({ entry, why }) => `${code(entry)}: ${why}`)),
+          ]
+        : []),
     ]),
   ].join('\n\n')}\n`;
 };
