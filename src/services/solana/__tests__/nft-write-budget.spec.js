@@ -29,15 +29,22 @@ const builders = {
   'edition burn': (l) => burnService.burnEditionsTransaction(address(), address(), address(), l),
   'master edition burn': (l) => burnService.burnMasterEditionTransaction(address(), address(), l),
   'programmable burn': (l) => burnService.burnProgrammableNftTransaction(address(), address(), l),
+  'compressed burn': (l) => burnService.burnCompressedNftTransaction(address(), address(), l),
   transfer: (l) => transferService.transferNftTransaction(address(), address(), address(), l),
+  'compressed transfer': (l) =>
+    transferService.transferCompressedNftTransaction(address(), address(), address(), l),
 };
+const names = Object.keys(builders);
 
 describe('NFT burn and transfer builders read the node through the provider budget', () => {
   const realFetch = global.fetch;
 
   beforeEach(() => {
-    global.fetch = jest.fn(async () => {
-      throw new Error('network reached');
+    // Every read is answered "nothing there", so a builder goes as far as its
+    // reads take it before it gives up.
+    global.fetch = jest.fn(async (_url, init) => {
+      const { id } = JSON.parse(init.body);
+      return new global.Response(JSON.stringify({ jsonrpc: '2.0', id, result: null }));
     });
   });
   afterEach(() => {
@@ -45,12 +52,10 @@ describe('NFT burn and transfer builders read the node through the provider budg
     jest.clearAllMocks();
   });
 
-  it.each(Object.keys(builders))('%s: no call leaves while the breaker is open', async (name) => {
-    const open = Object.assign(new Error('open'), {
-      statusCode: 503,
-      errorCode: 'upstream_unavailable',
-    });
-    breaker.check.mockRejectedValue(open);
+  it.each(names)('%s: no call leaves while the breaker is open', async (name) => {
+    breaker.check.mockRejectedValue(
+      Object.assign(new Error('open'), { statusCode: 503, errorCode: 'upstream_unavailable' })
+    );
 
     await expect(builders[name](locals())).rejects.toMatchObject({
       statusCode: 503,
@@ -59,28 +64,21 @@ describe('NFT burn and transfer builders read the node through the provider budg
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it.each(Object.keys(builders))(
-    '%s: nothing starts once the request budget is spent',
-    async (name) => {
-      breaker.check.mockResolvedValue();
+  it.each(names)('%s: nothing starts once the request budget is spent', async (name) => {
+    breaker.check.mockResolvedValue();
 
-      await expect(builders[name]({ ...locals(), deadline: Date.now() - 1 })).rejects.toMatchObject(
-        {
-          errorCode: 'request_budget_exhausted',
-        }
-      );
-      expect(global.fetch).not.toHaveBeenCalled();
-    }
-  );
+    await expect(builders[name]({ ...locals(), deadline: Date.now() - 1 })).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'request_budget_exhausted',
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
 
-  it.each(Object.keys(builders))(
-    '%s: each node call takes a token of the shared rate',
-    async (name) => {
-      breaker.check.mockResolvedValue();
+  it.each(names)('%s: every call that leaves took a token of the shared rate', async (name) => {
+    breaker.check.mockResolvedValue();
 
-      await expect(builders[name](locals())).rejects.toThrow();
-      expect(limiter.acquire).toHaveBeenCalled();
-      expect(global.fetch).toHaveBeenCalled();
-    }
-  );
+    await builders[name](locals()).catch(() => {});
+    expect(global.fetch).toHaveBeenCalled();
+    expect(limiter.acquire).toHaveBeenCalledTimes(global.fetch.mock.calls.length);
+  });
 });

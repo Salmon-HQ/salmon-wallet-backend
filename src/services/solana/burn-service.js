@@ -50,8 +50,10 @@ const {
 } = require('./transaction-serialization');
 
 /** Create a Umi instance wired with token-metadata, bubblegum, DAS, and an optional signer. */
+// No commitment: these reads and the blockhash keep the node's own default,
+// as they did when Umi opened the connection itself.
 const createBurnUmi = (nodeUrl, signer, locals) => {
-  const umi = createUmi(createBudgetedConnection(nodeUrl, locals))
+  const umi = createUmi(createBudgetedConnection(nodeUrl, locals, null))
     .use(mplTokenMetadata())
     .use(mplBubblegum())
     .use(dasApi());

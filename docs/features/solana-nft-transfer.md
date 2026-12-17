@@ -17,7 +17,7 @@ flowchart TD
   n4["src/services/solana/nft-transfer-service.js"]
   n5["src/services/solana/providers/index.js"]
   n6["src/services/solana/providers/triton-provider.js"]
-  s0{{"Triton One (asset index)"}}
+  s0{{"Triton One (asset index, and the network's Solana node where Triton hosts it)"}}
   s1{{"Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)"}}
   e0[/"400 bad_request"/]
   e1[/"404 nft_not_found"/]
@@ -76,7 +76,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | System | Profile | Settings | Reached from | Via |
 | --- | --- | --- | --- | --- |
-| Triton One (asset index) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js` | - |
+| Triton One (asset index, and the network's Solana node where Triton hosts it) | `triton` | `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN` | `src/services/solana/budgeted-connection.js`, `src/services/solana/parser/triton-rpc.js`, `src/services/solana/providers/triton-provider.js` | - |
 | Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far) | `solana-public` | none | `src/services/solana/budgeted-connection.js` | - |
 
 ## On failure

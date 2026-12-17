@@ -75,6 +75,7 @@ jest.mock('../transaction-serialization', () => ({
     mockCreateTransactionResponseFromUmiBuilder(...args),
 }));
 
+const { createBudgetedConnection } = require('../budgeted-connection');
 const { transferCompressedNftTransaction } = require('../nft-transfer-service');
 
 const createMockUmi = () => {
@@ -135,6 +136,12 @@ describe('nft-transfer-service', () => {
     // The proof lookup runs against the URL the resolver picked, not locals.nodeUrl.
     expect(mockCreateUmi).toHaveBeenCalledWith(
       expect.objectContaining({ rpcEndpoint: 'https://das.example.com' })
+    );
+    // With the request's locals, which carry its deadline and environment.
+    expect(createBudgetedConnection).toHaveBeenCalledWith(
+      'https://das.example.com',
+      expect.objectContaining({ network: expect.objectContaining({ environment: 'devnet' }) }),
+      null
     );
     expect(result).toEqual({ transaction: 'transfer-transaction' });
   });

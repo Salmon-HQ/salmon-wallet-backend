@@ -18,7 +18,7 @@ files:
 responds: controller
 providerChoice: The request names the NFT (its mint address in the path), the owner and the destination (query parameters). The mint address goes to Triton's asset index, which says what kind of token it is and who holds it; neither address is sent there. The builder then talks to the network's Solana node, Triton where Triton hosts the network (mainnet; devnet when TRITON_RPC_URL_DEVNET is set), the public Solana cluster elsewhere, to read the NFT's accounts with the owner's address and a recent block reference; a compressed NFT's proof is read from Triton's asset index. Every one of these reads goes through the provider client, so it counts against the same request time budget, shared rate limit and circuit as the rest of the traffic to that node. The destination address is written into the transaction and sent nowhere else. On testnet, which has no asset index, the lookup finds nothing and the request is answered 404.
 outsideSystems:
-  - name: Triton One (asset index)
+  - name: Triton One (asset index, and the network's Solana node where Triton hosts it)
     profile: triton
     settings:
       - TRITON_RPC_URL

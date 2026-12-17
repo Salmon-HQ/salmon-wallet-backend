@@ -146,26 +146,63 @@ describe('createBudgetedConnection', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('keeps the refusal, status and code, through a blockhash read', async () => {
-    global.fetch = rpcAnswer({});
-    const connection = createBudgetedConnection('https://rpc.example', testnet(-1));
+  it.each(['getLatestBlockhash', 'getAccountInfo', 'getMultipleAccountsInfo', 'getBalance'])(
+    'keeps the refusal, status and code, through %s',
+    async (method) => {
+      global.fetch = rpcAnswer({});
+      const connection = createBudgetedConnection('https://rpc.example', testnet(-1));
+      const args = {
+        getLatestBlockhash: [],
+        getMultipleAccountsInfo: [[SystemProgram.programId]],
+      }[method] ?? [SystemProgram.programId];
 
-    await expect(connection.getLatestBlockhash()).rejects.toMatchObject({
-      statusCode: 503,
-      errorCode: 'request_budget_exhausted',
+      await expect(connection[method](...args)).rejects.toMatchObject({
+        statusCode: 503,
+        errorCode: 'request_budget_exhausted',
+      });
+      expect(global.fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves any other failure as web3.js reports it, also after an earlier refusal', async () => {
+    const locals = testnet(-1);
+    const connection = createBudgetedConnection('https://rpc.example', locals);
+    await expect(connection.getLatestBlockhash()).rejects.toMatchObject({ statusCode: 503 });
+
+    locals.deadline = Date.now() + 10000;
+    global.fetch = jest.fn(async (_url, init) => {
+      const { id } = JSON.parse(init.body);
+      const error = { code: -32005, message: 'node is behind' };
+      return new global.Response(JSON.stringify({ jsonrpc: '2.0', id, error }));
     });
-    expect(global.fetch).not.toHaveBeenCalled();
+    const failure = await connection.getLatestBlockhash().catch((error) => error);
+    expect(failure.message).toMatch(/failed to get recent blockhash/);
+    expect(failure.errorCode).toBeUndefined();
   });
 
-  it('leaves any other blockhash failure as web3.js reports it', async () => {
-    global.fetch = jest.fn(
-      async () =>
-        new global.Response(
-          '{"jsonrpc":"2.0","id":"x","error":{"code":-32005,"message":"node is behind"}}'
-        )
-    );
+  it('keeps each of two calls at once apart', async () => {
     const connection = createBudgetedConnection('https://rpc.example', testnet());
+    limiter.acquire.mockRejectedValueOnce(
+      Object.assign(new Error('No shared rate-limit token.'), {
+        statusCode: 503,
+        errorCode: 'upstream_rate_limited',
+      })
+    );
+    global.fetch = rpcAnswer(7);
 
-    await expect(connection.getLatestBlockhash()).rejects.toThrow(/failed to get recent blockhash/);
+    const [refused, answered] = await Promise.allSettled([
+      connection.getBalance(SystemProgram.programId),
+      connection.getSlot(),
+    ]);
+    expect(refused.reason).toMatchObject({ errorCode: 'upstream_rate_limited' });
+    expect(answered).toEqual({ status: 'fulfilled', value: 7 });
+  });
+
+  it('sends no commitment when asked for none', async () => {
+    global.fetch = rpcAnswer(7);
+    const connection = createBudgetedConnection('https://rpc.example', testnet(), null);
+
+    await connection.getSlot();
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).params).toEqual([]);
   });
 });

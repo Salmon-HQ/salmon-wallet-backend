@@ -57,8 +57,10 @@ const { usesCompressedLeafSchemaV2 } = require('./compressed-leaf-schema');
 const { createTransactionResponseFromUmiBuilder } = require('./transaction-serialization');
 
 /** Umi wired with token-metadata, bubblegum, DAS and a no-op owner signer. */
+// No commitment: these reads and the blockhash keep the node's own default,
+// as they did when Umi opened the connection itself.
 const createTransferUmi = (nodeUrl, signer, locals) => {
-  const umi = createUmi(createBudgetedConnection(nodeUrl, locals))
+  const umi = createUmi(createBudgetedConnection(nodeUrl, locals, null))
     .use(mplTokenMetadata())
     .use(mplBubblegum())
     .use(dasApi());

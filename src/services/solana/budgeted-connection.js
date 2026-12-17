@@ -19,10 +19,11 @@
  * `error.response.status` so the provider layer classifies it (a 5xx counts
  * toward the breaker, a 429 does not); and the body is read inside the call,
  * so a node trickling it is cut off at the deadline too. A refusal keeps its
- * status and code through the blockhash reads, which web3.js would otherwise
- * rewrap as a plain Error.
+ * status and code through the reads web3.js would otherwise rewrap as a
+ * plain Error.
  */
 
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { Connection } = require('@solana/web3.js');
 const { providerCall } = require('../../infrastructure/providers/provider-client');
 const tritonClient = require('../../infrastructure/triton-client');
@@ -42,55 +43,55 @@ const fetchBuffered = async (input, init, signal) => {
   });
 };
 
-// web3.js rethrows a failed blockhash read as a new Error holding only the
-// text of the first, which turns a 503 refusal of the plumbing into a 500.
-const keepRefusal = (last) => (error) => {
-  throw last.refusal && error.message.includes(last.refusal.message) ? last.refusal : error;
-};
+// web3.js rethrows most failed reads as a new Error holding only the text of
+// the first (`failed to get info about account …`), which turns a 503 refusal
+// of the plumbing into a 500. Each public call runs in its own context: the
+// fetch wrapper leaves the refusal there and the call rethrows it as it was.
+// A call made from inside another shares the outer one's context.
+const calls = new AsyncLocalStorage();
 
-class BudgetedConnection extends Connection {
-  constructor(rpcUrl, config, last) {
-    super(rpcUrl, config);
-    this.lastRefusal = last;
-  }
+class BudgetedConnection extends Connection {}
 
-  getLatestBlockhash(...args) {
-    return super.getLatestBlockhash(...args).catch(keepRefusal(this.lastRefusal));
-  }
-
-  getLatestBlockhashAndContext(...args) {
-    return super.getLatestBlockhashAndContext(...args).catch(keepRefusal(this.lastRefusal));
-  }
+for (const name of Object.getOwnPropertyNames(Connection.prototype)) {
+  const method = Object.getOwnPropertyDescriptor(Connection.prototype, name).value;
+  if (typeof method !== 'function' || name === 'constructor' || name.startsWith('_')) continue;
+  BudgetedConnection.prototype[name] = function budgeted(...args) {
+    const call = calls.getStore() ?? {};
+    return calls.run(call, () => {
+      const result = method.apply(this, args);
+      if (typeof result?.catch !== 'function') return result;
+      return result.catch((error) => {
+        throw call.refusal && !error.errorCode ? call.refusal : error;
+      });
+    });
+  };
 }
 
 /**
  * @param {string} rpcUrl
  * @param {Object} locals - request locals carrying `deadline` and
  *   `network.environment` (the cluster `rpcUrl` belongs to; default mainnet).
- * @param {string} [commitment='confirmed']
+ * @param {string|null} [commitment='confirmed'] - `null` sends none, and the
+ *   node applies its own default.
  * @returns {Connection}
  */
 const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
   const environment = locals?.network?.environment || 'mainnet';
   const profile = tritonClient.isConfigured(environment) ? 'triton' : 'solana-public';
-  const last = {};
-  return new BudgetedConnection(
-    rpcUrl,
-    {
-      commitment,
-      disableRetryOnRateLimit: true,
-      fetch: (input, init) =>
-        providerCall(profile, ({ signal }) => fetchBuffered(input, init, signal), {
-          locals,
-          environment,
-          operationName: `${profile} RPC (connection)`,
-        }).catch((error) => {
-          if (error.errorCode) last.refusal = error;
-          throw error;
-        }),
-    },
-    last
-  );
+  return new BudgetedConnection(rpcUrl, {
+    commitment,
+    disableRetryOnRateLimit: true,
+    fetch: (input, init) =>
+      providerCall(profile, ({ signal }) => fetchBuffered(input, init, signal), {
+        locals,
+        environment,
+        operationName: `${profile} RPC (connection)`,
+      }).catch((error) => {
+        const call = calls.getStore();
+        if (call && error.errorCode) call.refusal = error;
+        throw error;
+      }),
+  });
 };
 
 module.exports = { createBudgetedConnection };
