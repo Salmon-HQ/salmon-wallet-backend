@@ -169,37 +169,57 @@ prod's public `GET /status` and `GET /v1/solana-mainnet/powerups/availability`.
 The optional repository variable `PROD_API_URL` points it at another base URL;
 unset, it uses the prod execute-api URL.
 
-## 6. The `production` environment (deploy role)
+## 6. The `production` and `production-refresh` environments (deploy role)
 
-The deploy job runs as the `production` environment, and `GithubActionsRole`
-trusts that environment. A job without an environment is identified by its git
-ref, and the monthly scheduled redeploy runs from `main` rather than from a
-`prod/*` tag, so a role that trusted only the tags refused it. The environment
-admits the branch `main` and the tags `prod/*` and nothing else. It has no
-required reviewer, because the monthly run is unattended.
+The deploy job runs as one of two environments, and `GithubActionsRole` has to
+trust those two and nothing else.
 
-Done before the change that adds `environment: production` to `deploy.yml`
-reaches `main`: a job that names an environment which does not exist yet
-creates it with no branch rule.
+| Environment          | Who reaches it                   | Admits            | Required reviewer |
+| -------------------- | -------------------------------- | ----------------- | ----------------- |
+| `production`         | a pushed `prod/*` tag: a release | tags `prod/*`     | the maintainer    |
+| `production-refresh` | the monthly scheduled run        | the branch `main` | none              |
 
-1. Create the environment with deployment branches and tags limited to `main`
-   and `prod/*`:
+The monthly run must not wait for a person: prod switches Swap off for everyone
+once its country database is 45 days old, and a run waiting for approval looks
+like nothing at all. It needs no approval because, before it takes
+credentials, `deploy.yml` stops it unless the commit it built is the one the
+last `prod/v*` deploy to `production` shipped, that deploy succeeded, and prod
+runs that version as built by the last Deploy run that succeeded. So it repeats
+the release the maintainer approved last, and only while nobody rolled prod
+back. Adding a reviewer to `production-refresh` brings the outage back.
+
+What this rests on: only admins can write to the repository (create or move a
+`prod/*` tag, write deployment records, change an environment). The guard
+covers mistakes and everyone below admin; a collaborator or an app given write
+access, or `deployments: write`, weakens it, and an admin can undo all of it.
+
+Order matters, because a job that names an environment which does not exist
+creates it with no branch rule:
+
+1. Create `production-refresh` with its rule:
    ```bash
-   gh api -X PUT repos/Salmon-HQ/salmon-wallet-backend/environments/production \
+   gh api -X PUT repos/Salmon-HQ/salmon-wallet-backend/environments/production-refresh \
      -F 'deployment_branch_policy[protected_branches]=false' \
      -F 'deployment_branch_policy[custom_branch_policies]=true'
-   gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies \
+   gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/production-refresh/deployment-branch-policies \
      -f name=main -f type=branch
-   gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies \
-     -f name='prod/*' -f type=tag
    ```
-2. Let the role's trust policy accept the environment's subject,
+2. Add its subject to the role's trust policy, beside the first one:
    `repo:Salmon-HQ@296841509/salmon-wallet-backend@1347383970:environment:production`
-   (the repository uses GitHub's immutable subject prefix, read with
+   and `…:environment:production-refresh` (the repository uses GitHub's
+   immutable subject prefix, read with
    `gh api repos/Salmon-HQ/salmon-wallet-backend/actions/oidc/customization/sub`),
-   next to the tag subject `…:ref:refs/tags/prod/*`, which keeps a rerun of a
-   deploy made before this change working. Drop the tag subject once a deploy
-   with the environment has passed.
+   and no other: a subject by git ref (`…:ref:refs/tags/prod/*`) would let
+   any workflow running on such a tag take the role without the environment.
+3. Let the `deploy.yml` that names `production-refresh` reach `main`.
+4. Remove the branch `main` from `production`, which only tags reach from then
+   on. `production` is never created again with `PUT`: GitHub does not document
+   whether that call keeps its reviewer.
+   ```bash
+   gh api repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies \
+     -q '.branch_policies[] | "\(.id) \(.type) \(.name)"'
+   gh api -X DELETE repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies/<id of main>
+   ```
 
 ## 7. Who can push
 
