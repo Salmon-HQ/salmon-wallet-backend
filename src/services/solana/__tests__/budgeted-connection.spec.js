@@ -114,9 +114,49 @@ describe('createBudgetedConnection', () => {
     const connection = createBudgetedConnection('https://rpc.example', testnet(50));
 
     const started = Date.now();
-    await expect(connection.getSlot()).rejects.toThrow();
+    await expect(connection.getSlot()).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'request_budget_exhausted',
+    });
     expect(Date.now() - started).toBeLessThan(2000);
     expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the provider when a call is cut at its own limit with budget left', async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    );
+    const connection = createBudgetedConnection('https://rpc.example', testnet(20000));
+
+    const cut = expect(connection.getSlot()).rejects.toMatchObject({
+      statusCode: 503,
+      errorCode: 'upstream_unavailable',
+      provider: 'solana-public',
+    });
+    await jest.advanceTimersByTimeAsync(5000);
+    await cut;
+    jest.useRealTimers();
+
+    expect(breaker.recordFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the cut through a read web3.js rewraps', async () => {
+    global.fetch = jest.fn(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    );
+    const connection = createBudgetedConnection('https://rpc.example', testnet(50));
+
+    await expect(connection.getAccountInfo(SystemProgram.programId)).rejects.toMatchObject({
+      errorCode: 'request_budget_exhausted',
+    });
   });
 
   // The headers arriving is not the end of the call: a node trickling its
@@ -134,7 +174,9 @@ describe('createBudgetedConnection', () => {
     const connection = createBudgetedConnection('https://rpc.example', testnet(50));
 
     const started = Date.now();
-    await expect(connection.getSlot()).rejects.toThrow();
+    await expect(connection.getSlot()).rejects.toMatchObject({
+      errorCode: 'request_budget_exhausted',
+    });
     expect(Date.now() - started).toBeLessThan(2000);
   });
 

@@ -35,19 +35,27 @@ const remainingMs = (locals) => {
   return typeof deadline === 'number' ? deadline - Date.now() : budgetMs();
 };
 
+const budgetExhausted = () => {
+  const error = new Error('The request time budget is spent, please retry.');
+  error.statusCode = 503;
+  error.errorCode = 'request_budget_exhausted';
+  return error;
+};
+
 /**
  * @throws 503 `request_budget_exhausted` when nothing is left.
  * @returns {number} milliseconds left.
  */
 const assertBudget = (locals) => {
   const remaining = remainingMs(locals);
-  if (remaining <= 0) {
-    const error = new Error('The request time budget is spent, please retry.');
-    error.statusCode = 503;
-    error.errorCode = 'request_budget_exhausted';
-    throw error;
-  }
+  if (remaining <= 0) throw budgetExhausted();
   return remaining;
 };
 
-module.exports = { requestDeadline, remainingMs, assertBudget, DEFAULT_BUDGET_MS };
+module.exports = {
+  requestDeadline,
+  remainingMs,
+  assertBudget,
+  budgetExhausted,
+  DEFAULT_BUDGET_MS,
+};

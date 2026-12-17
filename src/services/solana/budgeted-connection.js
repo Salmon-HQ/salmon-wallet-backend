@@ -18,14 +18,18 @@
  * `upstream_rate_limited`); a 429 or 5xx answer is thrown with
  * `error.response.status` so the provider layer classifies it (a 5xx counts
  * toward the breaker, a 429 does not); and the body is read inside the call,
- * so a node trickling it is cut off at the deadline too. A refusal keeps its
- * status and code through the reads web3.js would otherwise rewrap as a
- * plain Error.
+ * so a node trickling it is cut off at the deadline too. A call cut off
+ * mid-flight is a refusal as well: 503 `request_budget_exhausted` when the
+ * budget ended it, 503 `upstream_unavailable` when the profile's own limit
+ * did with budget left. A refusal keeps its status and code through the
+ * reads web3.js would otherwise rewrap as a plain Error.
  */
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { Connection } = require('@solana/web3.js');
 const { providerCall } = require('../../infrastructure/providers/provider-client');
+const { budgetExhausted } = require('../../infrastructure/providers/request-deadline');
+const { getProfile } = require('../../infrastructure/providers/profiles');
 const tritonClient = require('../../infrastructure/triton-client');
 
 const fetchBuffered = async (input, init, signal) => {
@@ -41,6 +45,14 @@ const fetchBuffered = async (input, init, signal) => {
     statusText: response.statusText,
     headers: response.headers,
   });
+};
+
+const unanswered = (profile) => {
+  const error = new Error(`Upstream provider ${profile} did not answer in time, please retry.`);
+  error.statusCode = 503;
+  error.errorCode = 'upstream_unavailable';
+  error.provider = profile;
+  return error;
 };
 
 // web3.js rethrows most failed reads as a new Error holding only the text of
@@ -88,16 +100,29 @@ const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
   return new BudgetedConnection(rpcUrl, {
     commitment,
     disableRetryOnRateLimit: true,
-    fetch: (input, init) =>
-      providerCall(profile, ({ signal }) => fetchBuffered(input, init, signal), {
+    fetch: (input, init) => {
+      let last;
+      const attempt = (limits) => {
+        last = limits;
+        return fetchBuffered(input, init, limits.signal);
+      };
+      return providerCall(profile, attempt, {
         locals,
         environment,
         operationName: `${profile} RPC (connection)`,
       }).catch((error) => {
+        // Named here, after the provider client has counted the failure as
+        // the outage it is: a code on it earlier would exempt it from the
+        // breaker and from the retry.
+        // The budget ended the call when it had shortened the profile's limit.
+        const cutOff = last?.signal.aborted && !error.errorCode;
+        const byBudget = last?.timeout < getProfile(profile).timeoutMs;
+        const refusal = cutOff ? (byBudget ? budgetExhausted() : unanswered(profile)) : error;
         const call = calls.getStore();
-        if (call && error.errorCode) call.refusal = error;
-        throw error;
-      }),
+        if (call && refusal.errorCode) call.refusal = refusal;
+        throw refusal;
+      });
+    },
   });
 };
 
