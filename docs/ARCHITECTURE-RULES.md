@@ -112,10 +112,13 @@ unless it also matches:
 - `\bproviderCall\(`
 - `\bcreateBudgetedConnection\(`
 
-Exceptions (2): Files that open a network client outside providerCall today.
+Exceptions (1): Files that open a network client outside providerCall today.
 
-- `src/analytics/sink.js`
 - `src/repositories/solana/nft-metadata-repository.js`
+
+Allowed by design (1): the rule's finder reports these and they stay.
+
+- `src/analytics/sink.js`: The analytics ingest is a function of its own with no Redis, so a burst of events cannot take capacity from the API; the provider client keeps its breaker and its rate limit in Redis. The call to Google has its own 5 s limit, is best-effort, and the function runs at most 20 at a time.
 
 ### undocumented route
 
