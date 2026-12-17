@@ -171,8 +171,8 @@ unset, it uses the prod execute-api URL.
 
 ## 6. The `production` and `production-refresh` environments (deploy role)
 
-The deploy job runs as one of two environments, and `GithubActionsRole` trusts
-those two and nothing else.
+The deploy job runs as one of two environments, and `GithubActionsRole` has to
+trust those two and nothing else.
 
 | Environment          | Who reaches it                   | Admits            | Required reviewer |
 | -------------------- | -------------------------------- | ----------------- | ----------------- |
@@ -184,40 +184,42 @@ once its country database is 45 days old, and a run waiting for approval looks
 like nothing at all. It needs no approval because, before it takes
 credentials, `deploy.yml` stops it unless the commit it built is the one the
 last `prod/v*` deploy to `production` shipped, that deploy succeeded, and prod
-reports its version on `/status`. So it repeats the release the maintainer
-approved last and nothing else. Adding a reviewer to `production-refresh`
-brings the outage back.
+runs that version as built by the last Deploy run that succeeded. So it repeats
+the release the maintainer approved last, and only while nobody rolled prod
+back. Adding a reviewer to `production-refresh` brings the outage back.
 
-What this does not hold: a repository admin can change these environments, the
-tag ruleset and the deployment records, so the guard protects against mistakes
-and against anyone below admin, not against an admin.
+What this rests on: only admins can write to the repository (create or move a
+`prod/*` tag, write deployment records, change an environment). The guard
+covers mistakes and everyone below admin; a collaborator or an app given write
+access, or `deployments: write`, weakens it, and an admin can undo all of it.
 
 Order matters, because a job that names an environment which does not exist
-creates it with no branch rule: create the environment with its rule, then
-add its subject to the role, then let the workflow that names it reach `main`.
+creates it with no branch rule:
 
-1. Create each environment with its deployment rule:
+1. Create `production-refresh` with its rule:
    ```bash
-   gh api -X PUT repos/Salmon-HQ/salmon-wallet-backend/environments/production \
-     -F 'deployment_branch_policy[protected_branches]=false' \
-     -F 'deployment_branch_policy[custom_branch_policies]=true'
-   gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies \
-     -f name='prod/*' -f type=tag
-
    gh api -X PUT repos/Salmon-HQ/salmon-wallet-backend/environments/production-refresh \
      -F 'deployment_branch_policy[protected_branches]=false' \
      -F 'deployment_branch_policy[custom_branch_policies]=true'
    gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/production-refresh/deployment-branch-policies \
      -f name=main -f type=branch
    ```
-   The required reviewer of `production` is set in Settings → Environments.
-2. Let the role's trust policy accept the two subjects,
+2. Add its subject to the role's trust policy, beside the first one:
    `repo:Salmon-HQ@296841509/salmon-wallet-backend@1347383970:environment:production`
    and `…:environment:production-refresh` (the repository uses GitHub's
    immutable subject prefix, read with
    `gh api repos/Salmon-HQ/salmon-wallet-backend/actions/oidc/customization/sub`),
    and no other: a subject by git ref (`…:ref:refs/tags/prod/*`) would let
    any workflow running on such a tag take the role without the environment.
+3. Let the `deploy.yml` that names `production-refresh` reach `main`.
+4. Remove the branch `main` from `production`, which only tags reach from then
+   on. `production` is never created again with `PUT`: GitHub does not document
+   whether that call keeps its reviewer.
+   ```bash
+   gh api repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies \
+     -q '.branch_policies[] | "\(.id) \(.type) \(.name)"'
+   gh api -X DELETE repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies/<id of main>
+   ```
 
 The `staging` environment works the same way for `deploy-staging.yml`: it
 admits the branch `staging` only, and `GithubActionsStagingRole` trusts the

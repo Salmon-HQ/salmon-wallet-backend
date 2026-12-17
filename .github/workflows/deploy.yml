@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.target.outputs.sha }}
       - name: Use Node.js from .nvmrc
-        # v7.0.0. Cache is safe here: verify publishes nothing — it only gates.
+        # v7.1.0. Cache is safe here: verify publishes nothing — it only gates.
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
@@ -125,6 +125,7 @@ jobs:
       id-token: write
       contents: read
       deployments: read
+      actions: read
 
     steps:
       # The commit `target` resolved, not the tag's name: a tag moved while
@@ -138,9 +139,10 @@ jobs:
       # The monthly run deploys with no approval, so it may only repeat the
       # release a maintainer approved last: this commit has to be the one the
       # last prod/v* deploy to `production` shipped, that deploy has to have
-      # succeeded, and prod has to report its version (it does not after a
-      # manual rollback). Anything else is a release that goes out through its
-      # own tag. Here and not in `target`, so a re-run of an old run's failed
+      # succeeded, and what prod runs has to be its version, built by the last
+      # Deploy run that succeeded (after a manual rollback it is an older run's
+      # build, and the rollback is not undone). Anything else is a release
+      # that goes out through its own tag. Here and not in `target`, so a re-run of an old run's failed
       # jobs is checked against today's prod. An unreachable prod or API
       # leaves a value empty and stops the run.
       - name: The monthly run repeats the approved release
@@ -154,15 +156,21 @@ jobs:
             --jq '[.[] | select(.ref | startswith("prod/v"))][0] | "\(.id) \(.ref) \(.sha)"')"
           read -r id ref sha <<<"$approved"
           state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" --jq '.[0].state')"
-          live="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status" | jq -r '.version')"
+          last_run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].id')"
+          status="$(curl -fsS --retry 3 --retry-all-errors --max-time 20 "$API/status")"
+          live="$(jq -r '.version' <<<"$status")"
+          build="$(jq -r '.build' <<<"$status")"
           head="$(git rev-parse HEAD)"
-          echo "Last release deploy: ${ref} at ${sha} (${state}); prod runs ${live}; this checkout is ${TAG} at ${head}"
-          if [ "$state" != "success" ] || [ "$ref" != "$TAG" ] || [ "$sha" != "$head" ] || [ "prod/v${live}" != "$TAG" ]; then
-            echo "::error::The monthly run only redeploys the release approved last and still live. Finish that release's own deploy (its tag, with approval)."
+          echo "Last release deploy: ${ref} at ${sha} (${state}); last successful Deploy run ${last_run}"
+          echo "Prod runs ${live}, built by run ${build}; this checkout is ${TAG} at ${head}"
+          if [ "$state" != "success" ] || [ "$ref" != "$TAG" ] || [ "$sha" != "$head" ] \
+            || [ "prod/v${live}" != "$TAG" ] || [ -z "$build" ] || [ "$build" != "$last_run" ]; then
+            echo "::error::The monthly run only redeploys the release approved last, while prod still runs the last successful deploy. The line above says which part differs: an unfinished release goes out through its own tag, a rollback is ended by a new release, and an empty value means prod or the API did not answer (re-run)."
             exit 1
           fi
       - name: Use Node.js from .nvmrc
-        # v7.0.0. Deliberately NO dependency cache: this job publishes to
+        # v7.1.0. Deliberately NO dependency cache: this job publishes to
         # prod, and a poisoned cache entry could reach the shipped artifact.
         # Slower install is the accepted cost. `package-manager-cache: false`
         # is explicit because setup-node v7 auto-enables the npm cache the day
