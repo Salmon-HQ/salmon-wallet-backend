@@ -8,7 +8,11 @@ const service = require('../solana-nft-service');
 const { SolanaNftNotFoundError } = require('../solana-nft-burn-errors');
 
 jest.mock('../../../repositories/solana/solana-nft-repository');
-jest.mock('../providers', () => ({ getNftsByOwner: jest.fn(), getNftByMint: jest.fn() }));
+jest.mock('../providers', () => ({
+  ...jest.requireActual('../providers'),
+  getNftsByOwner: jest.fn(),
+  getNftByMint: jest.fn(),
+}));
 jest.mock('../burn-service', () => ({
   burnMasterEditionTransaction: jest.fn(),
   burnEditionsTransaction: jest.fn(),

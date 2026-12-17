@@ -1,6 +1,7 @@
 'use strict';
 
 const provider = require('../providers');
+const repository = require('../../../repositories/solana/solana-nft-repository');
 const burnService = require('../burn-service');
 const addressService = require('../solana-address-service');
 const service = require('../solana-nft-service');
@@ -10,7 +11,11 @@ const {
 } = require('../solana-nft-burn-errors');
 
 jest.mock('../../../repositories/solana/solana-nft-repository');
-jest.mock('../providers', () => ({ getNftsByOwner: jest.fn(), getNftByMint: jest.fn() }));
+jest.mock('../providers', () => ({
+  ...jest.requireActual('../providers'),
+  getNftsByOwner: jest.fn(),
+  getNftByMint: jest.fn(),
+}));
 jest.mock('../burn-service', () => ({
   burnMasterEditionTransaction: jest.fn(),
   burnEditionsTransaction: jest.fn(),
@@ -18,6 +23,9 @@ jest.mock('../burn-service', () => ({
   burnCompressedNftTransaction: jest.fn(),
 }));
 jest.mock('../solana-address-service');
+
+// Burn and transfer read the asset fresh from the provider, never from the cache.
+afterEach(() => expect(repository.getByAddress).not.toHaveBeenCalled());
 
 describe('solana burn routing', () => {
   const locals = {
