@@ -72,6 +72,20 @@ describe('production config defaults', () => {
     expect(serverless.match(/^\s*wafRuleAction:\s*(\w+)\s*$/m)?.[1]).toBe('block');
   });
 
+  // The wallets are native apps and a fetch client: a WAF challenge reaches
+  // them as a 202 they cannot solve or parse. The anti-DDoS group may block,
+  // never challenge.
+  it('keeps the anti-DDoS group from challenging any client', () => {
+    const serverless = fs.readFileSync(path.join(__dirname, '..', '..', 'serverless.yml'), 'utf8');
+    expect(serverless).toMatch(/Challenge:\s*\n\s*UsageOfAction: DISABLED\s*$/m);
+    for (const rule of ['ChallengeAllDuringEvent', 'ChallengeDDoSRequests']) {
+      expect(serverless).toMatch(
+        new RegExp(`- Name: ${rule}\\s*\\n\\s*ActionToUse:\\s*\\n\\s*Count: \\{\\}`)
+      );
+    }
+    expect(serverless.match(/^\s*wafAntiDdosAction:\s*(\w+)\s*$/m)?.[1]).toBe('block');
+  });
+
   // The web ACL is the largest line on the AWS bill (USD 6 a month per
   // stage); staging carries partner tests, not public traffic.
   it('puts the WAF on production only', () => {

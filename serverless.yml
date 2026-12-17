@@ -194,10 +194,8 @@ custom:
 
 resources:
   # AWS WAF on production only: it costs USD 6 a month per stage, and staging
-  # carries partner tests, not public traffic. One rate-based rule counts, or
-  # with custom.wafRuleAction `block` blocks, a source IP above
-  # custom.wafRateLimitPerIp requests per 60 s. Cost and the deploy role's
-  # WAF permissions: docs/DEPLOY.md.
+  # carries partner tests, not public traffic. Its rules, their cost and the
+  # deploy role's WAF permissions: docs/DEPLOY.md.
   Conditions:
     IsProd: !Equals ['${sls:stage}', 'prod']
     WafRuleBlocks: !Equals ['${self:custom.wafRuleAction}', 'block']
@@ -241,6 +239,16 @@ resources:
                       ClientSideActionConfig:
                         Challenge:
                           UsageOfAction: DISABLED
+                # A second lock on the same door: a fetch or native client
+                # reads a challenge (HTTP 202 with a page) as a success it
+                # cannot parse, so the two challenge rules also only count.
+                RuleActionOverrides:
+                  - Name: ChallengeAllDuringEvent
+                    ActionToUse:
+                      Count: {}
+                  - Name: ChallengeDDoSRequests
+                    ActionToUse:
+                      Count: {}
             VisibilityConfig:
               CloudWatchMetricsEnabled: true
               SampledRequestsEnabled: true
