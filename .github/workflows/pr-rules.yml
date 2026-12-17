@@ -54,8 +54,10 @@ jobs:
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          if ! grep -qx '## Clean-context review[[:space:]]*' <<<"$BODY" ||
-            ! grep -qE '^Verdict:[[:space:]]*[^[:space:]]' <<<"$BODY"; then
+          # Without the template's comments, and a placeholder in angle brackets is no verdict.
+          shown="$(perl -0pe 's/<!--.*?-->//gs' <<<"$BODY")"
+          if ! grep -qx '## Clean-context review[[:space:]]*' <<<"$shown" ||
+            ! grep -qE '^Verdict:[[:space:]]*[^[:space:]<]' <<<"$shown"; then
             echo "::error::The description needs a '## Clean-context review' section with a 'Verdict:' line. See docs/REVIEW-CRITERIA.md."
             exit 1
           fi
