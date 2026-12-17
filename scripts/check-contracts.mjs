@@ -520,7 +520,7 @@ const routesOf = (routes, contract) =>
     : [];
 
 /**
- * Item 4: a `{param}` segment the code builds (`/${networkPath()}/…`) is keyed once per chain
+ * Item 4: a `{param}` segment the code builds (`/${NETWORK_ID}/…`) is keyed once per chain
  * that `multinetwork({ blockchains: X })` on the route lets through, X a list literal in the
  * router file whose names are exports of src/constants/blockchains.js. The route keeps the key
  * it has in docs/openapi.yaml. Without a readable list the route keeps `{param}`.
