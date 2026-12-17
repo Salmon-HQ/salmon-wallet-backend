@@ -1171,12 +1171,15 @@ const valueFindings = (root, repo, contract, reached) => {
       'Remove it, or name the code the code produces.'
     );
   // A route whose path names a network sits behind a resolver (the chain mount of src/index.js,
-  // or the multinetwork middleware) that answers 400 bad_request for a network the stage does
-  // not serve. The mount is not a file the walk reaches, so the rule is stated here.
-  if (keys.some((key) => CHAIN_SEGMENT.test(key)) && !codes.includes('bad_request'))
+  // or the multinetwork middleware) that answers 400 bad_request for a network that is not in the
+  // catalog. The mount is not a file the walk reaches, so the rule is stated here.
+  if (
+    keys.some((key) => CHAIN_SEGMENT.test(key)) &&
+    !list(contract.errors).some((error) => error.status === 400 && error.code === 'bad_request')
+  )
     add(
       'errors',
-      'does not list bad_request, which a network this stage does not serve is answered with (status 400).',
+      'does not list status 400 with code bad_request, the answer to a network that is not in the catalog.',
       'Add status 400, code bad_request.'
     );
   for (const code of list(contract.onFailure).flatMap((failure) => list(failure?.errors)))

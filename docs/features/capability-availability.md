@@ -22,7 +22,7 @@ flowchart TD
   r0(["shaped by src/resources/solana/solana-powerup-availability-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4
   n2 -.-> c0
-  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The network in the path is not in the network catalog."| e0
   n2 -.->|"The stage file has no Powerups block."| e1
   n2 -.->|"The country database cannot be opened."| e2
   n2 --> r0
@@ -60,7 +60,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
-- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - The stage file has no Powerups block. → The request is answered 503 instead of an empty list. Codes: `network_catalog_unavailable`.
 - The country database cannot be opened. → The request is answered 503, never as "country unknown", and COUNTRY_DB_UNAVAILABLE is logged. Codes: `upstream_unavailable`.
 - The country database is older than 45 days on a deployed stage, the caller's IP is not in it, or the request arrived through more than one CloudFront hop. → The country is unknown, so swap (the regulated capability) is answered as off for reason region with countryUnknown true, which lets the wallet say it could not check the region; other Powerups are decided without a country.

@@ -26,7 +26,7 @@ flowchart TD
   n0 --> n1 --> n2 --> n3 --> n4
   n4 --> s0
   n4 --> s1
-  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The network in the path is not in the network catalog."| e0
   n2 -.->|"The address is not a Bitcoin address."| e1
   n2 -.->|"The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500)."| e2
   n2 -.->|"The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open."| e3
@@ -67,7 +67,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
-- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - The address is not a Bitcoin address. → The request is answered 400 before any outside call. Codes: `invalid_parameter`.
 - The Esplora host refuses to list the outputs because there are too many (mempool.space stops past 500). → The request is answered 422; there is no paging to fall back to. Codes: `utxo_set_too_large`.
 - The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.

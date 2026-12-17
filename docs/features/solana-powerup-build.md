@@ -35,7 +35,7 @@ flowchart TD
   n3 --> s0
   n3 --> s1
   n5 --> s2
-  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The network in the path is not in the network catalog."| e0
   n2 -.->|"The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network."| e1
   n2 -.->|"The id's row marks the caller's country as unavailable."| e2
   n2 -.->|"The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned."| e3
@@ -86,7 +86,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
-- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network. → The request is answered 404 not_found, the same answer as a Powerup that does not exist. Codes: `not_found`.
 - The id's row marks the caller's country as unavailable. → The request is answered 403 before any build. Codes: `region_restricted`.
 - The row's provider is one Salmon screens for and the address is on the hand-kept block list or the Treasury sanctions list, or TRM Labs says it is sanctioned. → The request is answered 403 before any build; the refusal is logged with the capability, platform and country, not the address. A TRM verdict is kept 24 hours by address. Codes: `wallet_restricted`.

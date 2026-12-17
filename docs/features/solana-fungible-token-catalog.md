@@ -26,7 +26,7 @@ flowchart TD
   n3 -.-> c0
   n5 --> s0
   n3 --> s1
-  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The network in the path is not in the network catalog."| e0
   n2 -.->|"CoinGecko cannot rebuild the snapshot and no copy exists."| e2
   n2 --> r0
 ```
@@ -65,7 +65,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
-- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - CoinGecko cannot rebuild the snapshot (any of its three lists fails) and a 48-hour copy exists. → The copy is served and the failure is logged.
 - CoinGecko cannot rebuild the snapshot and no copy exists. → The request fails rather than serving an empty list; 503 when CoinGecko's circuit is open, its rate limit is spent or the time budget is gone, otherwise 500. Codes: `upstream_unavailable`, `upstream_rate_limited`, `request_budget_exhausted`, `server_error`.
 - The cached list is an empty array. → It is treated as missing and the list is read again, so an empty catalog is never served for five minutes.

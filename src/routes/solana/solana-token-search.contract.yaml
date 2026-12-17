@@ -35,8 +35,8 @@ cache:
   ttlSeconds: 3600
   file: src/infrastructure/cache/cache-helper.js
 onFailure:
-  - when: The network in the path is not one this stage serves.
-    outcome: The request is answered 400 before the route runs.
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
     errors:
       - bad_request
   - when: The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed.

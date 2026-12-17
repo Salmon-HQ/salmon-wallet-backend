@@ -28,7 +28,7 @@ flowchart TD
   n4 -.-> c0
   n4 --> s0
   n3 --> s1
-  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The network in the path is not in the network catalog."| e0
   n2 -.->|"The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed."| e1
   n2 -.->|"The token list snapshot cannot be rebuilt from CoinGecko and no 48-hour copy exists."| e2
   n2 -.->|"The asset index read fails or answers an error."| e3
@@ -71,7 +71,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
-- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
+- The network in the path is not in the network catalog. → The request is answered 400 before the route's own checks run. Codes: `bad_request`.
 - The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed. → The request is answered 400 before any outside call. Codes: `missing_parameter`, `invalid_parameter`.
 - The token list snapshot cannot be rebuilt from CoinGecko and no 48-hour copy exists. → The search fails rather than answering from an empty list. Codes: `server_error`.
 - The asset index read fails or answers an error. → The search fails; there is no answer without the on-chain descriptions. Codes: `server_error`.

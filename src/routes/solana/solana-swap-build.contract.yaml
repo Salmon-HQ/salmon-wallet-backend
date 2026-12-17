@@ -45,8 +45,8 @@ uses:
   - solana-fungible-token-catalog
 cache: none
 onFailure:
-  - when: The network in the path is not one this stage serves.
-    outcome: The request is answered 400 before the route runs.
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
     errors:
       - bad_request
   - when: The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals.
@@ -100,10 +100,16 @@ onFailure:
     outcome: The request is answered 503.
     errors:
       - simulation_unavailable
-  - when: The request's time budget is already spent when a provider call or a read of the Solana node would start (the simulation and the priority-fee read aside, which have their own rows).
+  - when: The request's time budget is spent, or the Solana node's shared rate limit is exhausted or its circuit is open, when a read the build depends on would start (token and fee accounts, lookup tables, the blockhash).
     outcome: The request is answered 503.
     errors:
       - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: uiAmount is given and the decimals of inputMint cannot be resolved.
+    outcome: The request is answered 400.
+    errors:
+      - unknown_mint
   - when: The provider's rate limit is spent.
     outcome: The request is answered 503.
     errors:
@@ -119,6 +125,8 @@ errors:
     code: invalid_parameter
   - status: 400
     code: missing_parameter
+  - status: 400
+    code: unknown_mint
   - status: 403
     code: region_restricted
   - status: 403

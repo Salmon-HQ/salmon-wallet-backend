@@ -24,8 +24,8 @@ cache:
   ttlSeconds: 300
   file: src/availability/availability-table.js
 onFailure:
-  - when: The network in the path is not one this stage serves.
-    outcome: The request is answered 400 before the route runs.
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
     errors:
       - bad_request
   - when: The stage file has no Powerups block.

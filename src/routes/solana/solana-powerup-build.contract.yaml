@@ -34,8 +34,8 @@ outsideSystems:
       - TRM_API_KEY
 cache: none
 onFailure:
-  - when: The network in the path is not one this stage serves.
-    outcome: The request is answered 400 before the route runs.
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
     errors:
       - bad_request
   - when: The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network.

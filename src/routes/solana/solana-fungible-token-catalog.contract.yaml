@@ -36,8 +36,8 @@ cache:
   ttlSeconds: 300
   file: src/repositories/solana/solana-ft-repository.js
 onFailure:
-  - when: The network in the path is not one this stage serves.
-    outcome: The request is answered 400 before the route runs.
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
     errors:
       - bad_request
   - when: CoinGecko cannot rebuild the snapshot (any of its three lists fails) and a 48-hour copy exists.

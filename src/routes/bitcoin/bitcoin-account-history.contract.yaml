@@ -29,8 +29,8 @@ cache:
   ttlSeconds: 15
   file: src/infrastructure/cache/transaction-history-cache.js
 onFailure:
-  - when: The network in the path is not one this stage serves.
-    outcome: The request is answered 400 before the route runs.
+  - when: The network in the path is not in the network catalog.
+    outcome: The request is answered 400 before the route's own checks run.
     errors:
       - bad_request
   - when: The address is not a Bitcoin address, or pageToken is not a transaction id.

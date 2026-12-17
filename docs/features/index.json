@@ -857,6 +857,10 @@
           "code": "missing_parameter"
         },
         {
+          "status": 400,
+          "code": "unknown_mint"
+        },
+        {
           "status": 403,
           "code": "region_restricted"
         },

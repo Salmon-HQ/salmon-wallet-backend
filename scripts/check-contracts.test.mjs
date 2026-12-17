@@ -1095,7 +1095,14 @@ test('a network segment built in code is keyed by each chain multinetwork lets t
     fieldFindings({ trigger }, NETWORK_ROUTER),
     'thing-feature',
     'errors',
-    'does not list bad_request'
+    'does not list status 400 with code bad_request'
+  );
+  const wrongStatus = [{ status: 500, code: 'bad_request' }, NETWORK_ERRORS[1]];
+  assertFinding(
+    fieldFindings({ trigger, errors: wrongStatus }, NETWORK_ROUTER),
+    'thing-feature',
+    'errors',
+    'does not list status 400 with code bad_request'
   );
   assertFinding(
     fieldFindings({ trigger: 'GET /v1/{param}/thing/{id}' }, NETWORK_ROUTER),
