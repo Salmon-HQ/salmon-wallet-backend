@@ -475,4 +475,11 @@ const reviewData = async ({ inputMint, outputMint }, locals) => {
   return { tokens, prices };
 };
 
-module.exports = { build, reviewData, resolveAmount, resolveSlippage, estimateFeeAmount };
+module.exports = {
+  build,
+  reviewData,
+  resolveAmount,
+  resolveSlippage,
+  estimateFeeAmount,
+  ADAPTER_IDS: Object.keys(ADAPTERS),
+};

@@ -14,7 +14,8 @@
  * decision and never the address or the wallet.
  *
  * On rows whose provider does not screen wallets itself
- * (`SCREENED_BY_SALMON`, Jupiter), the caller's `publicKey` is screened
+ * (`screenedBySalmon`: Jupiter, and any provider that does not declare it
+ * screens), the caller's `publicKey` is screened
  * against the sanctions layers → `403 wallet_restricted`; a missing or
  * malformed `publicKey` is left to the controller's 400. 0x rows skip it:
  * 0x screens on its side.
@@ -23,7 +24,7 @@
 const { platformOf } = require('../availability/platform');
 const { countryOfRequest } = require('../availability/country-resolver');
 const { loadTable } = require('../availability/availability-table');
-const { decide, SCREENED_BY_SALMON } = require('../availability/availability-decision');
+const { decide, screenedBySalmon } = require('../availability/availability-decision');
 const { isListed } = require('../services/shared/sanctions-service');
 const { isValidSolanaAddress } = require('../utils/solana-address');
 
@@ -58,7 +59,7 @@ const powerupGate = (capability) => async (req, res, next) => {
     });
   }
   const { publicKey } = req.query || {};
-  if (SCREENED_BY_SALMON.includes(provider) && isValidSolanaAddress(publicKey)) {
+  if (screenedBySalmon(provider) && isValidSolanaAddress(publicKey)) {
     if (await isListed(publicKey, { locals: res.locals })) {
       console.info('[POWERUP_GATE]', {
         capability: id,

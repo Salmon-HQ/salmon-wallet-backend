@@ -23,6 +23,7 @@
   shared between services and resources. Kept here (rather than under
   `src/services/solana/`) because both layers consume them; the layer
   rules are in `docs/ARCHITECTURE-RULES.md`.
+- `swap-providers.js` — the swap providers by the name the availability table uses, and whether each screens wallets itself. Read by the table validator and by the wallet screening; steps to add one: `src/services/solana/AGENTS.md`.
 
 ## Rules
 
@@ -40,3 +41,4 @@
   `BLOCKCHAINS` -> `routes/<chain>/index.js` invariant. Add similar
   asserts when introducing other "code-must-exist-when-listed"
   constants.
+- `__tests__/swap-providers.spec.js` ties the catalogue to the adapters' names and to the provider lists in `docs/openapi.yaml`.
