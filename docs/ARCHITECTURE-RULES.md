@@ -63,23 +63,20 @@ Side areas, outside the flow: `resources`, `constants`.
 
 Any other area may be required.
 
-Exceptions (15): Requires that break the rule today.
+Exceptions (7): Requires that break the rule today.
 
 - `src/constants/networks.js -> src/infrastructure/triton-client.js`
 - `src/controllers/shared/info-controller.js -> src/repositories/data-source.js`
 - `src/controllers/solana/solana-account-controller.js -> src/infrastructure/cache/transaction-history-cache.js`
 - `src/controllers/solana/solana-skr-controller.js -> src/infrastructure/cache/cache-helper.js`
-- `src/repositories/solana/nft-metadata-repository.js -> src/services/shared/dapp-url-guard.js`
 - `src/repositories/solana/solana-nft-repository.js -> src/services/solana/providers/index.js`
-- `src/resources/bitcoin/bitcoin-transaction-resource.js -> src/services/shared/trustwallet-service.js`
-- `src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js`
-- `src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js`
-- `src/resources/solana/helius-transaction-resource.js -> src/services/solana/nft-image-override-service.js`
-- `src/resources/solana/solana-nft-resource.js -> src/services/solana/nft-image-override-service.js`
-- `src/resources/solana/solana-nft-resource.js -> src/services/solana/nft-spam-detector.js`
 - `src/resources/solana/solana-swap-build-resource.js -> src/services/shared/coingecko-service.js`
 - `src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js`
-- `src/resources/solana/solana-transaction-resource.js -> src/services/solana/nft-image-override-service.js`
+
+Allowed by design (2): the rule's finder reports these and they stay.
+
+- `src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js`: Side-loading. This one file fetches a related value (here, the scam address list) only when the caller asks for it with include, so every other resource stays free of services.
+- `src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js`: Side-loading, as above, for the token logo list.
 
 ### outbound
 

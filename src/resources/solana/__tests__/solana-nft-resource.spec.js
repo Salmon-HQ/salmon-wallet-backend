@@ -1,6 +1,6 @@
 'use strict';
 
-jest.mock('../../../services/solana/nft-image-override-service', () => ({
+jest.mock('../nft-image-overrides', () => ({
   lookup: jest.fn(),
 }));
 
@@ -8,7 +8,7 @@ jest.mock('../../shared/resource-includes', () => ({
   includeBlacklisted: jest.fn().mockResolvedValue(undefined),
 }));
 
-const imageOverrides = require('../../../services/solana/nft-image-override-service');
+const imageOverrides = require('../nft-image-overrides');
 const decorate = require('../solana-nft-resource');
 
 const baseNft = {

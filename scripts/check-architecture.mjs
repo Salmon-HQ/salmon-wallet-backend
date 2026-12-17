@@ -8,7 +8,9 @@
  * To fix a finding: change the code the way its second line says. Each rule
  * keeps a list of the places that break it today. A list only shrinks: a new
  * entry is a new violation and needs the owner's agreement, and an entry that
- * no longer applies fails here until it is deleted.
+ * no longer applies fails here until it is deleted. A rule may also keep an
+ * `allowed` list, for what stays by design: each entry carries its reason,
+ * and adding one, or moving an exception there, is the owner's decision too.
  *
  * ponytail: a `text` rule judges a whole file, so a file with one wrapped
  * call and one bare call passes. Judge each call site if that ever hides a
@@ -99,6 +101,37 @@ const keyFindings = (value, field, required, optional = [], keyField = () => fie
         )
       ),
   ];
+};
+
+/**
+ * `allowed`: what a rule's finder reports and the owner accepts for good, each
+ * with its reason. Checked both ways like `exceptions`, never counted as left
+ * to fix.
+ */
+const allowedShape = ({ allowed, exceptions }, field) => {
+  const wellFormed =
+    Array.isArray(allowed) &&
+    allowed.every(
+      (item) =>
+        isMapping(item) &&
+        Object.keys(item).sort().join() === 'entry,why' &&
+        [item.entry, item.why].every((text) => oneLine(text) && text.trim())
+    );
+  if (!wellFormed)
+    return [
+      bad(
+        field,
+        'is not a list of { entry, why }, each one line of text and not empty.',
+        'Write each as one.'
+      ),
+    ];
+  const entries = allowed.map((item) => item.entry);
+  const listed = isTextList(exceptions) ? exceptions : [];
+  if (new Set([...entries, ...listed]).size !== entries.length + new Set(listed).size)
+    return [
+      bad(field, 'repeats an entry, here or in exceptions.', 'Write each entry in one list, once.'),
+    ];
+  return [];
 };
 
 const TOP_KEYS = ['version', 'files', 'areas', 'outside', 'rules'];
@@ -308,7 +341,7 @@ const ruleShape = (rule, n, { ids, labels }, areas) => {
   if (!isText(rule.kind) || !Object.hasOwn(KIND_KEYS, rule.kind))
     return [bad(field, 'has no known kind.', `Use one of ${Object.keys(KIND_KEYS).join(', ')}.`)];
   const [required, optional] = KIND_KEYS[rule.kind];
-  const errors = keyFindings(rule, field, [...COMMON_KEYS, ...required], optional);
+  const errors = keyFindings(rule, field, [...COMMON_KEYS, ...required], [...optional, 'allowed']);
   if ('id' in rule && !isText(rule.id))
     errors.push(bad(field, 'has an id that is not text.', 'Write the id as text.'));
   for (const key of ['label', 'statement', 'fix', 'exceptionsNote']) {
@@ -338,6 +371,7 @@ const ruleShape = (rule, n, { ids, labels }, areas) => {
     );
   else if ('exceptions' in rule && !exceptions.every(oneLine))
     errors.push(bad(`${field}.exceptions`, ...LINE_BREAK));
+  if ('allowed' in rule) errors.push(...allowedShape(rule, `${field}.allowed`));
   if (rule.kind === 'imports') {
     if (!('flow' in rule) && !('bans' in rule))
       errors.push(bad(field, 'has neither flow nor bans.', 'Add a flow, a bans list, or both.'));
@@ -646,7 +680,7 @@ export const check = (root, chains, loaded = loadBlueprint(root)) => {
       rule.kind === 'custom'
         ? CUSTOM[rule.finder]((routes ??= routesBothWays(root, chains, blueprint)))
         : FINDERS[rule.kind](root, files, rule, blueprint),
-      rule.exceptions,
+      [...rule.exceptions, ...(rule.allowed ?? []).map((item) => item.entry)],
       rule.label,
       rule.fix,
       BLUEPRINT_FILE
@@ -749,6 +783,12 @@ export const renderRules = (blueprint) => {
       ...KIND_BLOCKS[rule.kind](rule, blueprint),
       `Exceptions (${rule.exceptions.length}): ${rule.exceptionsNote}`,
       rule.exceptions.length ? bullets(rule.exceptions.map(code)) : 'None.',
+      ...(rule.allowed?.length
+        ? [
+            `Allowed by design (${rule.allowed.length}): the rule's finder reports these and they stay.`,
+            bullets(rule.allowed.map(({ entry, why }) => `${code(entry)}: ${why}`)),
+          ]
+        : []),
     ]),
   ].join('\n\n')}\n`;
 };

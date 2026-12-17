@@ -273,6 +273,42 @@ test('a path in openapi.yaml with no route is a finding unless another function 
   assert.deepEqual(check(repo(files, elsewhere), []), []);
 });
 
+const DOOR = {
+  entry: 'src/resources/a-resource.js -> src/services/a-service.js',
+  why: 'The one file that loads related data on request.',
+};
+const DOOR_FILES = {
+  'src/services/a-service.js': 'module.exports = {};\n',
+  'src/resources/a-resource.js': "require('../services/a-service');\n",
+};
+
+test('an allowed entry passes, fails once the code no longer has it, and is not counted as left to fix', () => {
+  const allowed = withRule('layers', { allowed: [DOOR], exceptions: ['a -> b'] });
+  assert.deepEqual(check(repo(DOOR_FILES, withRule('layers', { allowed: [DOOR] })), []), []);
+
+  const [error] = check(repo({}, withRule('layers', { allowed: [DOOR] })), []);
+  assert.match(error, /is fixed\. Delete it from the list in architecture\.yaml\./);
+  assert.ok(summaryLine(allowed).includes('(1 layers,'));
+});
+
+test('the page lists what is allowed by design with its reason', () => {
+  assert.ok(!renderRules(BLUEPRINT).includes('Allowed by design'));
+  const page = renderRules(withRule('layers', { allowed: [DOOR] }));
+  assert.ok(page.includes('Allowed by design (1)'));
+  assert.ok(page.split('\n').some((line) => line.includes(DOOR.entry) && line.includes(DOOR.why)));
+});
+
+test('format: an allowed entry needs its reason, once, and outside the exceptions', () => {
+  const errorsOf = (change) => loadBlueprint(repo({}, withRule('layers', change))).errors;
+  const start = 'architecture.yaml rules.layers.allowed';
+  assert.ok(errorsOf({ allowed: [{ entry: DOOR.entry }] })[0].startsWith(start));
+  assert.ok(errorsOf({ allowed: [DOOR.entry] })[0].startsWith(start));
+  assert.ok(errorsOf({ allowed: [DOOR, DOOR] })[0].startsWith(start));
+  assert.ok(errorsOf({ allowed: [DOOR], exceptions: [DOOR.entry] })[0].startsWith(start));
+  assert.ok(errorsOf({ allowed: [{ ...DOOR, why: 'one\ntwo' }] })[0].startsWith(start));
+  assert.ok(errorsOf({ allowed: [{ ...DOOR, why: ' ' }] })[0].startsWith(start));
+});
+
 /** Exactly one blueprint finding, starting `start`, with its fix on a second line. */
 const oneFinding = (errors, start, message) => {
   assert.equal(errors.length, 1, `${message ?? start}:\n${errors.join('\n')}`);

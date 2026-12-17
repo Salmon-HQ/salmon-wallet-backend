@@ -14,7 +14,7 @@ flowchart TD
   n1["src/routes/shared/dapp-router.js"]
   n2["src/controllers/shared/dapp-controller.js"]
   n3["src/services/shared/dapp-service.js"]
-  n4["src/services/shared/dapp-url-guard.js"]
+  n4["src/infrastructure/dapp-url-guard.js"]
   s0{{"The website the wallet is connecting to (the url the request names)"}}
   e0[/"400 missing_parameter"/]
   e1[/"400 invalid_url"/]
@@ -40,7 +40,7 @@ flowchart TD
 | Networks | none (no trigger names a network) | check |
 | Availability | not region-gated | check |
 | Stage switch | none | check |
-| Files | `src/routes/shared/dapp-router.js` → `src/controllers/shared/dapp-controller.js` → `src/services/shared/dapp-service.js` → `src/services/shared/dapp-url-guard.js` | check |
+| Files | `src/routes/shared/dapp-router.js` → `src/controllers/shared/dapp-controller.js` → `src/services/shared/dapp-service.js` → `src/infrastructure/dapp-url-guard.js` | check |
 | Order of the files as the flow | as listed in Files | reviewer |
 | Response | written by the controller handler `showMetadata`, no resource file | check |
 | Provider choice | The backend's server, not the wallet, sends one plain GET request to the address in the url query parameter, from the backend's own internet address; nothing about the wallet (no wallet address, no user detail) is added to it. Before connecting, the address must be http or https, its host is looked up in DNS and every address it resolves to must be public (refused in IPv4 are the private, loopback, link-local, carrier-grade NAT, benchmark, 192.0.x.x, multicast and reserved ranges, in IPv6 everything outside the public range 2000::/3, which leaves out the unspecified and loopback addresses and the unique-local, link-local and multicast ranges, plus the Teredo and documentation prefixes inside it; an IPv4 address carried inside an IPv6 one, whether mapped, NAT64 or 6to4, is judged by the IPv4 rules), and the connection goes to the very address that was checked, so a DNS answer that changes between the check and the fetch cannot send it elsewhere. A redirect is not followed by itself; its target passes the same check, at most 2 times. Only the page's first 256 KB are read for its og:site_name, og:title and og:image tags. | reviewer |

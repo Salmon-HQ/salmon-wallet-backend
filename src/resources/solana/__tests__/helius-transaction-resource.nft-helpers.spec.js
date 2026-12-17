@@ -125,7 +125,7 @@ describe('enrichWithNftMetadata', () => {
   });
 
   test('enrichWithNftMetadata prefers the curated image override, like the NFT list', () => {
-    const overrides = require('../../../services/solana/nft-image-override-service');
+    const overrides = require('../nft-image-overrides');
     const spy = jest
       .spyOn(overrides, 'lookup')
       .mockImplementation((mint) => (mint === 'mint-1' ? 'https://arweave.net/mirror' : undefined));

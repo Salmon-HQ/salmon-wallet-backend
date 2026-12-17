@@ -3,8 +3,8 @@
 const { includeBlacklisted } = require('../shared/resource-includes');
 const { SOLANA } = require('../../constants/blockchains');
 const { normalizeIpfsUrl } = require('./content-urls');
-const imageOverrides = require('../../services/solana/nft-image-override-service');
-const spamDetector = require('../../services/solana/nft-spam-detector');
+const imageOverrides = require('./nft-image-overrides');
+const spamDetector = require('./nft-spam-detector');
 
 /**
  * Token Standard values from Metaplex

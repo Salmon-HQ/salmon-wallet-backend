@@ -1,7 +1,8 @@
 # The repository's structural rules. npm run check:architecture judges the
 # code against this file, and docs/ARCHITECTURE-RULES.md is generated from it
 # (npm run generate:architecture). An exception list only shrinks: adding an
-# entry needs the owner's agreement in the pull request.
+# entry needs the owner's agreement in the pull request, and so does adding
+# an entry to a rule's `allowed` list or moving an exception there.
 version: 1
 
 # The files every rule reads: each file under a root whose name ends with an
@@ -79,17 +80,16 @@ rules:
       - src/controllers/shared/info-controller.js -> src/repositories/data-source.js
       - src/controllers/solana/solana-account-controller.js -> src/infrastructure/cache/transaction-history-cache.js
       - src/controllers/solana/solana-skr-controller.js -> src/infrastructure/cache/cache-helper.js
-      - src/repositories/solana/nft-metadata-repository.js -> src/services/shared/dapp-url-guard.js
       - src/repositories/solana/solana-nft-repository.js -> src/services/solana/providers/index.js
-      - src/resources/bitcoin/bitcoin-transaction-resource.js -> src/services/shared/trustwallet-service.js
-      - src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js
-      - src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js
-      - src/resources/solana/helius-transaction-resource.js -> src/services/solana/nft-image-override-service.js
-      - src/resources/solana/solana-nft-resource.js -> src/services/solana/nft-image-override-service.js
-      - src/resources/solana/solana-nft-resource.js -> src/services/solana/nft-spam-detector.js
       - src/resources/solana/solana-swap-build-resource.js -> src/services/shared/coingecko-service.js
       - src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js
-      - src/resources/solana/solana-transaction-resource.js -> src/services/solana/nft-image-override-service.js
+    # What the finder reports and stays for good, each with its reason. A new
+    # entry here is a decision of the owner, like a new exception.
+    allowed:
+      - entry: src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js
+        why: Side-loading. This one file fetches a related value (here, the scam address list) only when the caller asks for it with include, so every other resource stays free of services.
+      - entry: src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js
+        why: Side-loading, as above, for the token logo list.
 
   # The contract check reads this rule by its id, so keep the id outbound.
   - id: outbound
