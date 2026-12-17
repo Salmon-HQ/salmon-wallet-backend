@@ -75,9 +75,7 @@ rules:
       - from: constants
         to: [routes, controllers, services, repositories, infrastructure, resources]
     exceptionsNote: Requires that break the rule today.
-    exceptions:
-      - src/resources/solana/solana-swap-build-resource.js -> src/services/shared/coingecko-service.js
-      - src/resources/solana/solana-swap-build-resource.js -> src/services/solana/solana-ft-service.js
+    exceptions: []
     # What the finder reports and stays for good, each with its reason. A new
     # entry here is a decision of the owner, like a new exception.
     allowed:

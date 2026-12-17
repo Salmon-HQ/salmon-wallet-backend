@@ -26,6 +26,7 @@ jest.mock('../jupiter-swap-provider', () => ({
   FEE: { sides: ['buy'], nativeSolAsWallet: false },
 }));
 jest.mock('../../solana-ft-service', () => ({ getByMints: jest.fn() }));
+jest.mock('../../../shared/coingecko-service', () => ({ getTokenPrices: jest.fn() }));
 jest.mock('../../token-metadata-service', () => ({ getByMints: jest.fn(async () => new Map()) }));
 
 const {
@@ -46,6 +47,7 @@ const zeroex = require('../zeroex-swap-provider');
 const jupiter = require('../jupiter-swap-provider');
 const { getByMints } = require('../../solana-ft-service');
 const tokenMetadata = require('../../token-metadata-service');
+const coingecko = require('../../../shared/coingecko-service');
 const service = require('../solana-swap-build-service');
 
 const TAKER = '86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY';
@@ -1058,5 +1060,44 @@ describe('solana-swap-build-service', () => {
         service.resolveAmount({ uiAmount: '1', inputMint: USDC }, locals)
       ).resolves.toMatchObject({ error: 'unknown_mint' });
     });
+  });
+});
+
+describe('reviewData', () => {
+  const tokens = [{ id: USDC }, { id: SOL }];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getByMints.mockResolvedValue(tokens);
+  });
+
+  it('loads the two tokens and their USD prices for the build', async () => {
+    const prices = new Map([[USDC, { usdPrice: 1 }]]);
+    coingecko.getTokenPrices.mockResolvedValue(prices);
+
+    await expect(service.reviewData({ inputMint: USDC, outputMint: SOL }, locals)).resolves.toEqual(
+      { tokens, prices }
+    );
+    expect(getByMints).toHaveBeenCalledWith([USDC, SOL], locals);
+    expect(coingecko.getTokenPrices).toHaveBeenCalledWith([USDC, SOL], locals);
+  });
+
+  it('answers with no prices when they cannot be read, and still with the tokens', async () => {
+    coingecko.getTokenPrices.mockRejectedValue(new Error('prices down'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(service.reviewData({ inputMint: USDC, outputMint: SOL }, locals)).resolves.toEqual(
+      { tokens, prices: new Map() }
+    );
+    warn.mockRestore();
+  });
+
+  it('fails when the tokens cannot be read', async () => {
+    coingecko.getTokenPrices.mockResolvedValue(new Map());
+    getByMints.mockRejectedValue(new Error('catalog down'));
+
+    await expect(service.reviewData({ inputMint: USDC, outputMint: SOL }, locals)).rejects.toThrow(
+      'catalog down'
+    );
   });
 });
