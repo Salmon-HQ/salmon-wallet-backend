@@ -141,6 +141,7 @@ const KIND_KEYS = {
   imports: [[], ['flow', 'bans']],
   text: [['match'], ['unless']],
   custom: [['finder'], []],
+  names: [['endings'], ['every', 'free']],
 };
 
 const ENDING = [
@@ -329,6 +330,71 @@ const patternsShape = (list, field, nonEmpty) => {
   return list.flatMap((item, n) => patternShape(item, `${field}[${n}]`));
 };
 
+/**
+ * `names`: `endings` gives an area the ending of its files' names, `every`
+ * lists the areas where each file carries it, `free` the names that need none.
+ *
+ * ponytail: an area nested inside another `every` area with a different
+ * ending cannot be satisfied and is not refused here; refuse it at load if a
+ * repo ever nests areas that way.
+ */
+const namesShape = ({ endings, every = [], free = [] }, field, areas) => {
+  if (!isMapping(endings) || !Object.keys(endings).length)
+    return [
+      bad(
+        `${field}.endings`,
+        'is not a mapping of an area to the ending of its file names.',
+        'Give each area you name one ending, as text.'
+      ),
+    ];
+  const errors = [];
+  const list = Object.entries(endings);
+  for (const [area, ending] of list) {
+    const at = `${field}.endings.${area}`;
+    if (!isArea(areas, area))
+      errors.push(bad(at, 'names no area.', 'Use the name of an area, or remove it.'));
+    else if (!(isText(ending) && /^[\w.-]+$/.test(ending)))
+      errors.push(
+        bad(
+          at,
+          'is not an ending made of letters, digits, dashes, dots or underscores.',
+          'Write it so.'
+        )
+      );
+    else {
+      const longer = list.find(
+        ([other, text]) => other !== area && isText(text) && text.endsWith(ending)
+      );
+      if (longer)
+        errors.push(
+          bad(
+            at,
+            `is also how the ending of ${longer[0]} ends, so a file of ${longer[0]} would carry both.`,
+            'Give each area an ending no other ending ends with.'
+          )
+        );
+    }
+  }
+  const once = (items) => new Set(items).size === items.length;
+  if (!(isTextList(every) && once(every) && every.every((area) => Object.hasOwn(endings, area))))
+    errors.push(
+      bad(
+        `${field}.every`,
+        'is not a list of areas that have an ending, each once.',
+        'List only areas that endings names, each once.'
+      )
+    );
+  if (!(isTextList(free) && once(free) && free.every((name) => oneLine(name) && name.trim())))
+    errors.push(
+      bad(
+        `${field}.free`,
+        'is not a list of file names, each once.',
+        'Write each name once, as text.'
+      )
+    );
+  return errors;
+};
+
 const ruleShape = (rule, n, { ids, labels }, areas) => {
   if (!isMapping(rule))
     return [bad(`rules[${n}]`, 'is not a mapping.', 'Write the rule as a mapping.')];
@@ -382,6 +448,7 @@ const ruleShape = (rule, n, { ids, labels }, areas) => {
     if ('match' in rule) errors.push(...patternsShape(rule.match, `${field}.match`, true));
     if ('unless' in rule) errors.push(...patternsShape(rule.unless, `${field}.unless`, false));
   }
+  if (rule.kind === 'names' && 'endings' in rule) errors.push(...namesShape(rule, field, areas));
   if (
     rule.kind === 'custom' &&
     'finder' in rule &&
@@ -578,6 +645,24 @@ const FINDERS = {
     const breaks = textTest(rule);
     return files.filter((file) => breaks(readFileSync(path.join(root, file), 'utf8')));
   },
+  // A file breaks the rule when its name carries the ending of an area it is
+  // not in, or when it is in an `every` area without that area's ending.
+  names: (root, files, { endings, every = [], free = [] }, { areas, files: { extensions } }) =>
+    files.filter((file) => {
+      const base = path.basename(file);
+      const extension = extensions
+        .filter((item) => base.endsWith(item))
+        .reduce((longest, item) => (item.length > longest.length ? item : longest));
+      const name = base.slice(0, -extension.length);
+      const home = areasOf(areas, file);
+      return (
+        Object.entries(endings).some(
+          ([area, ending]) => name.endsWith(ending) && !home.includes(area)
+        ) ||
+        (!free.includes(name) &&
+          every.some((area) => home.includes(area) && !name.endsWith(endings[area])))
+      );
+    }),
 };
 
 /** The same list checked both ways: nothing new, nothing stale. */
@@ -746,6 +831,18 @@ const KIND_BLOCKS = {
       : []),
   ],
   custom: ({ finder }) => [`Found by the script's ${code(finder)} finder.`],
+  names: ({ endings, every = [], free = [] }) => [
+    "A file's name is its file name without the extension. A name that carries an area's ending lives in that area. Where the last column says yes, every file of the area carries it.",
+    table(
+      ['Area', 'File names end in', 'Every file'],
+      Object.entries(endings).map(([area, ending]) => [
+        code(area),
+        code(ending),
+        every.includes(area) ? 'yes' : 'no',
+      ])
+    ),
+    `Names that need no ending where every file carries one: ${codes(free)}.`,
+  ],
 };
 
 /** The page of the blueprint, from its data alone, so the same blueprint gives the same bytes. */
