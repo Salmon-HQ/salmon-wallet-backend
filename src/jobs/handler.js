@@ -4,6 +4,7 @@ const http = require('axios');
 const repository = require('../repositories/shared/coingecko-repository');
 const sanctionsRepository = require('../repositories/shared/sanctions-repository');
 const { redis } = require('../infrastructure/data-source');
+const { providerCall } = require('../infrastructure/providers/provider-client');
 const { BASE_ENDPOINT, apiHeaders } = require('../services/shared/coingecko-service');
 const skrStaking = require('../services/solana/skr-staking-service');
 const NETWORKS = require('../infrastructure/networks');
@@ -24,6 +25,7 @@ const DEFAULT_SYMBOLS = {
 };
 
 const COINGECKO_RATE_LIMIT = 200;
+const PRICE_TIMEOUT_MS = 2000;
 
 /**
  * Scheduled job: fetch the CoinGecko token list for a single platform
@@ -72,10 +74,17 @@ const listTokens = async (platform) => {
 
 // Fetch tokens from CoinGecko
 const fetchTokens = async () => {
-  const { data } = await http.get(COINS_ENDPOINT, {
-    params: { include_platform: true },
-    headers: apiHeaders(),
-  });
+  const { data } = await providerCall(
+    'coingecko',
+    ({ timeout, signal }) =>
+      http.get(COINS_ENDPOINT, {
+        params: { include_platform: true },
+        headers: apiHeaders(),
+        timeout,
+        signal,
+      }),
+    { environment: 'global', operationName: 'CoinGecko token list' }
+  );
   return data;
 };
 
@@ -244,11 +253,17 @@ const getPrices = async (tokensToUpdate) => {
   const ids = tokensToUpdate.map((token) => token.id);
   const params = { vs_currencies: 'usd', include_24hr_change: true, ids: ids.join(',') };
 
-  const { data: prices } = await http.get(PRICE_ENDPOINT, {
-    params,
-    timeout: 2000,
-    headers: apiHeaders(),
-  });
+  const { data: prices } = await providerCall(
+    'coingecko',
+    ({ timeout, signal }) =>
+      http.get(PRICE_ENDPOINT, {
+        params,
+        timeout: Math.min(timeout, PRICE_TIMEOUT_MS),
+        signal,
+        headers: apiHeaders(),
+      }),
+    { environment: 'global', operationName: 'CoinGecko prices' }
+  );
 
   return tokensToUpdate.map((token) => ({
     ...token,
@@ -262,6 +277,9 @@ const SDN_CSV_URL =
 const DIGITAL_CURRENCY_ADDRESS = /Digital Currency Address - [A-Z0-9]+ ([A-Za-z0-9]+)/g;
 /** A new list below this share of the previous one is refused as truncated. */
 const SANCTIONS_MIN_RATIO = 0.5;
+// The download gets a minute. A job has no request deadline, and without one
+// of its own the provider client would cut it at a request's 25 s.
+const SDN_BUDGET_MS = 60000;
 
 /**
  * Every `Digital Currency Address - <SYMBOL> <address>` value in the SDN
@@ -286,11 +304,16 @@ const parseSdnAddresses = (csv) =>
 module.exports.refreshSanctionsJob = async () => {
   console.log('Running job refreshSanctionsJob');
   try {
-    const { data } = await http.get(SDN_CSV_URL, {
-      responseType: 'text',
-      maxRedirects: 5,
-      timeout: 60000,
-    });
+    const { data } = await providerCall(
+      'ofac-sdn',
+      ({ timeout, signal }) =>
+        http.get(SDN_CSV_URL, { responseType: 'text', maxRedirects: 5, timeout, signal }),
+      {
+        locals: { deadline: Date.now() + SDN_BUDGET_MS },
+        environment: 'global',
+        operationName: 'SDN list',
+      }
+    );
     const addresses = parseSdnAddresses(typeof data === 'string' ? data : '');
     if (addresses.length === 0)
       throw new Error('SDN list parsed to zero digital-currency addresses');

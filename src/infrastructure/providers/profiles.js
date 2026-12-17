@@ -93,6 +93,16 @@ const PROFILES = {
     retry: RETRY_NONE,
     breaker: BREAKER_DEFAULT,
   },
+  // US Treasury SDN list: one download a day by `refreshSanctionsJob`, which
+  // gives the call its own one-minute deadline. No retry: the job runs again
+  // tomorrow and the set held stays. No breaker: one call a day never reaches
+  // a count of failures.
+  'ofac-sdn': {
+    tier: () => ({ rps: 1, burst: 2 }),
+    timeoutMs: 60000,
+    retry: RETRY_NONE,
+    breaker: null,
+  },
   // Jupiter Swap API, Developer plan (10 rps).
   jupiter: {
     tier: () => ({ rps: 10, burst: 10 }),

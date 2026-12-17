@@ -136,7 +136,6 @@ rules:
     exceptionsNote: Files that open a network client outside providerCall today.
     exceptions:
       - src/analytics/sink.js
-      - src/jobs/handler.js
       - src/repositories/solana/nft-metadata-repository.js
 
   # The two route rules compare src/routes with docs/openapi.yaml; their
