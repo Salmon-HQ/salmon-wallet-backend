@@ -6,7 +6,6 @@ jest.mock('../../../services/shared/scam-service', () => ({
 
 jest.mock('../../../services/shared/trustwallet-service', () => ({
   listTokens: jest.fn(),
-  getNativeLogo: jest.fn((blockchain) => `https://cdn.example/${blockchain}/logo.png`),
 }));
 
 const scamService = require('../../../services/shared/scam-service');
@@ -75,7 +74,9 @@ describe('includeLogo', () => {
     const resource = await run({ type: 'native', blockchain: 'bitcoin' });
 
     expect(trustwalletService.listTokens).not.toHaveBeenCalled();
-    expect(resource.logo).toBe('https://cdn.example/bitcoin/logo.png');
+    expect(resource.logo).toBe(
+      'https://assets-cdn.trustwallet.com/blockchains/bitcoin/info/logo.png'
+    );
   });
 
   it('looks a token logo up in the token list by address', async () => {

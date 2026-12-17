@@ -46,7 +46,7 @@ const REVIEWED_SPAM = new Map([
   ['BOX#{numbers}', 'QR lure ("scan the Box to unlock your special offer"), four copies'],
 ]);
 
-const load = (name) => require(`./fixtures/${name}.json`).data;
+const load = (name) => require(`../../../services/solana/__tests__/fixtures/${name}.json`).data;
 
 const toDetectorInput = (item, hasCollection = item.collectionVerified === true) => ({
   name: item.name,

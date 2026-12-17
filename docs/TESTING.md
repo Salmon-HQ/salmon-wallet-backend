@@ -166,7 +166,7 @@ fails. They sit in `__tests__/` beside the code they attack, run inside
   provider call
 - `src/services/shared/__tests__/scam-service.security.spec.js` — blocklist
   evasion: every stored entry matches the hostname of the site it names
-- `src/services/solana/__tests__/nft-spam-detector.security.spec.js`,
+- `src/resources/solana/__tests__/nft-spam-detector.security.spec.js`,
   `src/resources/solana/__tests__/content-urls.security.spec.js` — regular
   expression denial of service: minter-written names and URLs are handled in
   linear time

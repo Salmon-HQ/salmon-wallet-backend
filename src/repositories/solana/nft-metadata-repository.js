@@ -29,7 +29,7 @@ const http = require('axios');
 const crypto = require('crypto');
 const dns = require('dns');
 const net = require('net');
-const { mappedIpv4 } = require('../../services/shared/dapp-url-guard');
+const { mappedIpv4 } = require('../../infrastructure/dapp-url-guard');
 const https = require('https');
 const nodeHttp = require('http');
 

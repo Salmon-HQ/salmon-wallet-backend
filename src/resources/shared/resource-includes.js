@@ -2,6 +2,7 @@
 
 const scamService = require('../../services/shared/scam-service');
 const trustwalletService = require('../../services/shared/trustwallet-service');
+const { getNativeLogo } = require('../../constants/trustwallet');
 const { includeProperty } = require('../../../packages/api-utils');
 
 const BLACKLISTED_MINTS = new Set([
@@ -100,7 +101,7 @@ const includeLogo = async (resource, include, key, context) => {
 
   const select = (tokens) => {
     if (type === 'native') {
-      return trustwalletService.getNativeLogo(blockchain, context.locals);
+      return getNativeLogo(blockchain);
     }
     const token = tokens?.find(
       ({ address }) => address?.toLowerCase() === resource.address?.toLowerCase()

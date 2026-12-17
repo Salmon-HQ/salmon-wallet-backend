@@ -2,7 +2,7 @@
 
 const { BITCOIN } = require('../../constants/blockchains');
 const { SEND, RECEIVE, UNKNOWN } = require('../../constants/transaction-types');
-const { getNativeLogo } = require('../../services/shared/trustwallet-service');
+const { getNativeLogo } = require('../../constants/trustwallet');
 
 const equals = (str1, str2) => str1?.toLowerCase() === str2?.toLowerCase();
 

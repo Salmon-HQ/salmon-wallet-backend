@@ -15,7 +15,7 @@
 
 const repository = require('../../repositories/solana/solana-nft-repository');
 const metadataHydrator = require('./nft-metadata-hydrator');
-const spamDetector = require('./nft-spam-detector');
+const spamDetector = require('../../resources/solana/nft-spam-detector');
 const burnService = require('./burn-service');
 const transferService = require('./nft-transfer-service');
 const addressService = require('./solana-address-service');

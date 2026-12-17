@@ -85,9 +85,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## Reached code that calls out without a provider profile
 
-A file is listed here because a file on the feature's path imports it. The contract either declares what the file calls (an outside system with profile none) or lists it under `notCalled` with the reason the feature never calls it; the check proves one of the two, a person confirms the reason.
-
-- `src/services/shared/trustwallet-service.js`, not called: The transaction resource uses only its getNativeLogo, which builds the address of the BTC logo without a network call.
+None.
 
 ## What the check cannot judge
 

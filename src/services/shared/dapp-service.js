@@ -18,7 +18,7 @@
  */
 
 const http = require('axios');
-const { assertFetchableUrl, DappUrlError } = require('./dapp-url-guard');
+const { assertFetchableUrl, DappUrlError } = require('../../infrastructure/dapp-url-guard');
 const { providerCall } = require('../../infrastructure/providers/provider-client');
 
 const REQUEST_TIMEOUT = 5000;

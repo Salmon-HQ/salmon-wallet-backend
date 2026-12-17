@@ -16,6 +16,8 @@
   RPC config, explorer URL, icon). Consumed by `multinetwork`,
   `network-catalog-service`, and the network resource.
 - `transaction-types.js` — the canonical 9-bucket type enum.
+- `trustwallet.js` — the Trustwallet assets CDN address and the native
+  logo URL built from it. Here because a service and two resources read it.
 - `solana-constants.js`, `solana-program-ids.js` — Solana-specific data
   shared between services and resources. Kept here (rather than under
   `src/services/solana/`) because both layers consume them; the layer

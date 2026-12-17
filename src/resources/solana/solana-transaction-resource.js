@@ -11,7 +11,7 @@ const {
 const { BUBBLEGUM_PROGRAM_ID } = require('../../constants/solana-program-ids');
 const { normalizeIpfsUrl } = require('./content-urls');
 const { computeRpcWalletDelta } = require('./wallet-delta');
-const imageOverrides = require('../../services/solana/nft-image-override-service');
+const imageOverrides = require('./nft-image-overrides');
 
 /**
  * FR-007 of spec 016, the same number the enriched mapper uses: SOL that

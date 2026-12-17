@@ -14,6 +14,9 @@
   balance provider in `services/multichain/balance-providers/`.
 - `triton-client.js` — Triton One JSON-RPC HTTP construction, used by
   `services/solana/providers/triton-provider.js`.
+- `dapp-url-guard.js` — refuses a URL or a resolved address that is not
+  public before the backend fetches it. Here because a service
+  (`dapp-service`) and a repository (`nft-metadata-repository`) both use it.
 - `log-redaction.js` — keeps provider credentials out of CloudWatch:
   `toSafeError(error)` (message/code/status/method/origin — log this,
   never a caught error object, because an axios error carries the request

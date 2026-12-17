@@ -45,11 +45,4 @@ describe('trustwallet-service', () => {
     expect(repository.saveTokens).toHaveBeenCalledWith('ethereum', tokens, locals);
     expect(result).toBe(tokens);
   });
-
-  it('builds the native logo URL deterministically without a network call', () => {
-    const result = service.getNativeLogo('bitcoin');
-
-    expect(result).toBe('https://assets-cdn.trustwallet.com/blockchains/bitcoin/info/logo.png');
-    expect(http.get).not.toHaveBeenCalled();
-  });
 });
