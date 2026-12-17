@@ -12,7 +12,7 @@ Report only these kinds of problem, because they are the ones a script cannot ca
 4. A test that proves nothing: it asserts on a mock's own return value, was changed to match new behaviour without a reason visible in the diff, or was deleted or skipped.
 5. A change to what agents and CI obey (`AGENTS.md`, `CLAUDE.md`, this file, `.claude/`, `.github/`, `.githooks/`, `knip.json`, the ceiling in `scripts/check-duplication.mjs`, the exemptions in the `scripts/check-*.mjs` files and in `architecture.yaml`, `coverageThreshold`, lint configuration) that weakens a rule, raises a ceiling, lowers a floor or adds an exception.
 6. A new dependency, or a production dependency whose advisory is ignored instead of fixed.
-7. A call to an outside service moved to a place where its limits no longer hold, such as from a request into a scheduled job: a time limit that only counts down inside a request, retries that add up to more than the function's own timeout, or failures counted against the circuit breaker the API uses for the same provider.
+7. A scheduled job whose calls to outside services can add up to more than the function's own timeout (each call gets a time budget of its own), or whose failures count against the circuit breaker the API uses for the same provider.
 
 Do not report formatting, lint, unused exports, import cycles or duplicated lines: CI measures those. Do not report style preferences or possible improvements.
 
