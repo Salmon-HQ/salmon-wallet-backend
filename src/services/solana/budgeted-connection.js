@@ -18,9 +18,12 @@
  * `upstream_rate_limited`); a 429 or 5xx answer is thrown with
  * `error.response.status` so the provider layer classifies it (a 5xx counts
  * toward the breaker, a 429 does not); and the body is read inside the call,
- * so a node trickling it is cut off at the deadline too.
+ * so a node trickling it is cut off at the deadline too. A refusal keeps its
+ * status and code through the reads web3.js would otherwise rewrap as a
+ * plain Error.
  */
 
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { Connection } = require('@solana/web3.js');
 const { providerCall } = require('../../infrastructure/providers/provider-client');
 const tritonClient = require('../../infrastructure/triton-client');
@@ -40,17 +43,49 @@ const fetchBuffered = async (input, init, signal) => {
   });
 };
 
+// web3.js rethrows most failed reads as a new Error holding only the text of
+// the first (`failed to get info about account …`), which turns a 503 refusal
+// of the plumbing into a 500. Each public call runs in its own context: the
+// fetch wrapper leaves the refusal there and the call rethrows it as it was.
+// A call made from inside another shares the outer one's context.
+const calls = new AsyncLocalStorage();
+
+class BudgetedConnection extends Connection {}
+
+for (const name of Object.getOwnPropertyNames(Connection.prototype)) {
+  const method = Object.getOwnPropertyDescriptor(Connection.prototype, name).value;
+  if (typeof method !== 'function' || name === 'constructor' || name.startsWith('_')) continue;
+  const budgeted = function (...args) {
+    const call = calls.getStore() ?? {};
+    return calls.run(call, () => {
+      const result = method.apply(this, args);
+      if (typeof result?.catch !== 'function') return result;
+      return result.catch((error) => {
+        throw call.refusal && !error?.errorCode ? call.refusal : error;
+      });
+    });
+  };
+  Object.defineProperty(budgeted, 'name', { value: name });
+  // Like a class method: writable, not enumerable.
+  Object.defineProperty(BudgetedConnection.prototype, name, {
+    value: budgeted,
+    writable: true,
+    configurable: true,
+  });
+}
+
 /**
  * @param {string} rpcUrl
  * @param {Object} locals - request locals carrying `deadline` and
  *   `network.environment` (the cluster `rpcUrl` belongs to; default mainnet).
- * @param {string} [commitment='confirmed']
+ * @param {string|null} [commitment='confirmed'] - `null` sends none, and the
+ *   node applies its own default.
  * @returns {Connection}
  */
 const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
   const environment = locals?.network?.environment || 'mainnet';
   const profile = tritonClient.isConfigured(environment) ? 'triton' : 'solana-public';
-  return new Connection(rpcUrl, {
+  return new BudgetedConnection(rpcUrl, {
     commitment,
     disableRetryOnRateLimit: true,
     fetch: (input, init) =>
@@ -58,6 +93,10 @@ const createBudgetedConnection = (rpcUrl, locals, commitment = 'confirmed') => {
         locals,
         environment,
         operationName: `${profile} RPC (connection)`,
+      }).catch((error) => {
+        const call = calls.getStore();
+        if (call && error.errorCode) call.refusal = error;
+        throw error;
       }),
   });
 };

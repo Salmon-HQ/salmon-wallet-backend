@@ -145,4 +145,94 @@ describe('createBudgetedConnection', () => {
     await expect(connection.getSlot()).rejects.toThrow(/time budget is spent/);
     expect(global.fetch).not.toHaveBeenCalled();
   });
+
+  it.each(['getLatestBlockhash', 'getAccountInfo', 'getMultipleAccountsInfo', 'getBalance'])(
+    'keeps the refusal, status and code, through %s',
+    async (method) => {
+      global.fetch = rpcAnswer({});
+      const connection = createBudgetedConnection('https://rpc.example', testnet(-1));
+      const args = {
+        getLatestBlockhash: [],
+        getMultipleAccountsInfo: [[SystemProgram.programId]],
+      }[method] ?? [SystemProgram.programId];
+
+      await expect(connection[method](...args)).rejects.toMatchObject({
+        statusCode: 503,
+        errorCode: 'request_budget_exhausted',
+      });
+      expect(global.fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves any other failure as web3.js reports it, also after an earlier refusal', async () => {
+    const locals = testnet(-1);
+    const connection = createBudgetedConnection('https://rpc.example', locals);
+    await expect(connection.getLatestBlockhash()).rejects.toMatchObject({ statusCode: 503 });
+
+    locals.deadline = Date.now() + 10000;
+    global.fetch = jest.fn(async (_url, init) => {
+      const { id } = JSON.parse(init.body);
+      const error = { code: -32005, message: 'node is behind' };
+      return new global.Response(JSON.stringify({ jsonrpc: '2.0', id, error }));
+    });
+    const failure = await connection.getLatestBlockhash().catch((error) => error);
+    expect(failure.message).toMatch(/failed to get recent blockhash/);
+    expect(failure.errorCode).toBeUndefined();
+  });
+
+  it('keeps each of two calls at once apart', async () => {
+    const connection = createBudgetedConnection('https://rpc.example', testnet());
+    limiter.acquire.mockRejectedValueOnce(
+      Object.assign(new Error('No shared rate-limit token.'), {
+        statusCode: 503,
+        errorCode: 'upstream_rate_limited',
+      })
+    );
+    global.fetch = rpcAnswer(7);
+
+    const [refused, answered] = await Promise.allSettled([
+      connection.getBalance(SystemProgram.programId),
+      connection.getSlot(),
+    ]);
+    expect(refused.reason).toMatchObject({ errorCode: 'upstream_rate_limited' });
+    expect(answered).toEqual({ status: 'fulfilled', value: 7 });
+  });
+
+  it('keeps a refused call and one that fails another way apart', async () => {
+    const connection = createBudgetedConnection('https://rpc.example', testnet());
+    limiter.acquire.mockRejectedValueOnce(
+      Object.assign(new Error('No shared rate-limit token.'), {
+        statusCode: 503,
+        errorCode: 'upstream_rate_limited',
+      })
+    );
+    global.fetch = jest.fn(async (_url, init) => {
+      const { id } = JSON.parse(init.body);
+      const error = { code: -32005, message: 'node is behind' };
+      return new global.Response(JSON.stringify({ jsonrpc: '2.0', id, error }));
+    });
+
+    const [refused, failed] = await Promise.allSettled([
+      connection.getBalance(SystemProgram.programId),
+      connection.getAccountInfo(SystemProgram.programId),
+    ]);
+    expect(refused.reason).toMatchObject({ errorCode: 'upstream_rate_limited' });
+    expect(failed.reason.message).toMatch(/node is behind/);
+    expect(failed.reason.errorCode).toBeUndefined();
+  });
+
+  it('keeps each method looking like the one it wraps', () => {
+    const connection = createBudgetedConnection('https://rpc.example', testnet());
+
+    expect(connection.getAccountInfo.name).toBe('getAccountInfo');
+    expect(Object.keys(Object.getPrototypeOf(connection))).toEqual([]);
+  });
+
+  it('sends no commitment when asked for none', async () => {
+    global.fetch = rpcAnswer(7);
+    const connection = createBudgetedConnection('https://rpc.example', testnet(), null);
+
+    await connection.getSlot();
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).params).toEqual([]);
+  });
 });

@@ -10,7 +10,7 @@
  * transactions) ready for the client to sign — the service never signs.
  */
 
-const { Connection, PublicKey, TransactionInstruction, Transaction } = require('@solana/web3.js');
+const { PublicKey, TransactionInstruction, Transaction } = require('@solana/web3.js');
 const { TOKEN_PROGRAM_ID, createCloseAccountInstruction } = require('@solana/spl-token');
 const { createNoopSigner, none, signerIdentity, some } = require('@metaplex-foundation/umi');
 const { createUmi } = require('@metaplex-foundation/umi-bundle-defaults');
@@ -43,14 +43,20 @@ const {
   UnsupportedSolanaNftBurnError,
 } = require('./solana-nft-burn-errors');
 const { rethrowAsOwnershipError } = require('./nft-ownership-errors');
+const { createBudgetedConnection } = require('./budgeted-connection');
 const {
   createTransactionResponseFromWeb3,
   createTransactionResponseFromUmiBuilder,
 } = require('./transaction-serialization');
 
 /** Create a Umi instance wired with token-metadata, bubblegum, DAS, and an optional signer. */
-const createBurnUmi = (nodeUrl, signer) => {
-  const umi = createUmi(nodeUrl).use(mplTokenMetadata()).use(mplBubblegum()).use(dasApi());
+// No commitment: these reads and the blockhash keep the node's own default,
+// as they did when Umi opened the connection itself.
+const createBurnUmi = (nodeUrl, signer, locals) => {
+  const umi = createUmi(createBudgetedConnection(nodeUrl, locals, null))
+    .use(mplTokenMetadata())
+    .use(mplBubblegum())
+    .use(dasApi());
 
   if (signer) {
     umi.use(signerIdentity(signer));
@@ -213,7 +219,7 @@ const createCompressedBurnBuilder = (umi, ownerSigner, assetWithProof) => {
 const loadOwnedDigitalAsset = async (mintAddress, owner, locals) => {
   const { nodeUrl } = locals.network.config;
   const ownerSigner = createNoopOwnerSigner(owner);
-  const umi = createBurnUmi(nodeUrl, ownerSigner);
+  const umi = createBurnUmi(nodeUrl, ownerSigner, locals);
   const mintPublicKey = fromWeb3JsPublicKey(new PublicKey(mintAddress));
 
   const digitalAsset = await fetchDigitalAssetWithAssociatedToken(
@@ -300,7 +306,7 @@ const u64ToLeBuffer = (value) => new BN(value).toArrayLike(Buffer, 'le', 8);
  */
 const burnEditionsTransaction = async (mintAddress, mintAccount, owner, locals) => {
   const { nodeUrl } = locals.network.config;
-  const connection = new Connection(nodeUrl, 'confirmed');
+  const connection = createBudgetedConnection(nodeUrl, locals);
   const nftAmount = 1;
   const dataLayout = BufferLayout.struct([BufferLayout.u8('instruction'), uint64('amount')]);
   const data = Buffer.alloc(dataLayout.span);
@@ -439,7 +445,7 @@ const burnCompressedNftTransaction = async (assetId, owner, locals) => {
   const { nodeUrl } = locals.network.config;
   const environment = locals.network?.environment || 'mainnet';
   const ownerSigner = createNoopOwnerSigner(owner);
-  const umi = createBurnUmi(nodeUrl, ownerSigner);
+  const umi = createBurnUmi(nodeUrl, ownerSigner, locals);
   const assetPublicKey = fromWeb3JsPublicKey(new PublicKey(assetId));
   // The proof lookup goes through the resolver so it gets the Triton DAS
   // URL and the logging the rest of the DAS surface has. The
@@ -448,7 +454,7 @@ const burnCompressedNftTransaction = async (assetId, owner, locals) => {
     'getAssetWithProof',
     environment,
     (rpcUrl) =>
-      getAssetWithProof(createBurnUmi(rpcUrl, ownerSigner), assetPublicKey, {
+      getAssetWithProof(createBurnUmi(rpcUrl, ownerSigner, locals), assetPublicKey, {
         truncateCanopy: true,
       })
   );

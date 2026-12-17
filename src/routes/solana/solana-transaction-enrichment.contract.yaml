@@ -39,11 +39,7 @@ outsideSystems:
     profile: none
     file: src/repositories/solana/nft-metadata-repository.js
     settings: []
-notCalled:
-  - file: src/services/solana/burn-service.js
-    why: Required by solana-nft-service.js, which also holds the burn builder; only the burn route calls it.
-  - file: src/services/solana/nft-transfer-service.js
-    why: Required by solana-nft-service.js, which also holds the transfer builder; only the transfer route calls it.
+notCalled: []
 cache:
   what: The first page of an address's history, per network, address, page size and spam setting.
   where: Memory of each running instance (not shared between instances).

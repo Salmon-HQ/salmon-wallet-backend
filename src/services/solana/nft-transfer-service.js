@@ -52,12 +52,18 @@ const {
   UnsupportedSolanaNftTransferError,
 } = require('./nft-transfer-errors');
 const { rethrowAsOwnershipError } = require('./nft-ownership-errors');
+const { createBudgetedConnection } = require('./budgeted-connection');
 const { usesCompressedLeafSchemaV2 } = require('./compressed-leaf-schema');
 const { createTransactionResponseFromUmiBuilder } = require('./transaction-serialization');
 
 /** Umi wired with token-metadata, bubblegum, DAS and a no-op owner signer. */
-const createTransferUmi = (nodeUrl, signer) => {
-  const umi = createUmi(nodeUrl).use(mplTokenMetadata()).use(mplBubblegum()).use(dasApi());
+// No commitment: these reads and the blockhash keep the node's own default,
+// as they did when Umi opened the connection itself.
+const createTransferUmi = (nodeUrl, signer, locals) => {
+  const umi = createUmi(createBudgetedConnection(nodeUrl, locals, null))
+    .use(mplTokenMetadata())
+    .use(mplBubblegum())
+    .use(dasApi());
   umi.use(signerIdentity(signer));
   return umi;
 };
@@ -98,7 +104,7 @@ const buildSingleTransactionResponse = async (umi, builder) => {
 const transferNftTransaction = async (mintAddress, owner, destination, locals) => {
   const { nodeUrl } = locals.network.config;
   const ownerSigner = createNoopOwnerSigner(owner);
-  const umi = createTransferUmi(nodeUrl, ownerSigner);
+  const umi = createTransferUmi(nodeUrl, ownerSigner, locals);
 
   const mintPublicKey = fromWeb3JsPublicKey(new PublicKey(mintAddress));
   const destinationPublicKey = fromWeb3JsPublicKey(new PublicKey(destination));
@@ -166,7 +172,7 @@ const transferCompressedNftTransaction = async (assetId, owner, destination, loc
   const { nodeUrl } = locals.network.config;
   const environment = locals.network?.environment || 'mainnet';
   const ownerSigner = createNoopOwnerSigner(owner);
-  const umi = createTransferUmi(nodeUrl, ownerSigner);
+  const umi = createTransferUmi(nodeUrl, ownerSigner, locals);
   const assetPublicKey = fromWeb3JsPublicKey(new PublicKey(assetId));
 
   // See burn-service: the proof lookup is routed through the resolver so it
@@ -175,7 +181,7 @@ const transferCompressedNftTransaction = async (assetId, owner, destination, loc
     'getAssetWithProof',
     environment,
     (rpcUrl) =>
-      getAssetWithProof(createTransferUmi(rpcUrl, ownerSigner), assetPublicKey, {
+      getAssetWithProof(createTransferUmi(rpcUrl, ownerSigner, locals), assetPublicKey, {
         truncateCanopy: true,
       })
   );

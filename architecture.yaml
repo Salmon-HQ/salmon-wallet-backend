@@ -140,8 +140,6 @@ rules:
       - src/repositories/solana/nft-metadata-repository.js
       - src/services/shared/scam-service.js
       - src/services/shared/trustwallet-service.js
-      - src/services/solana/burn-service.js
-      - src/services/solana/nft-transfer-service.js
 
   # The two route rules compare src/routes with docs/openapi.yaml; their
   # finders are written in the script.
