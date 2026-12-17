@@ -18,17 +18,19 @@ flowchart TD
   c0[("cache src/infrastructure/cache/transaction-history-cache.js")]
   s0{{"mempool.space (Esplora)"}}
   s1{{"blockstream.info (Esplora)"}}
-  e0[/"400 invalid_parameter"/]
-  e1[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
-  e2[/"500 server_error"/]
+  e0[/"400 bad_request"/]
+  e1[/"400 invalid_parameter"/]
+  e2[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
+  e3[/"500 server_error"/]
   r0(["shaped by src/resources/bitcoin/bitcoin-transaction-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4
   n3 -.-> c0
   n4 --> s0
   n4 --> s1
-  n2 -.->|"The address is not a Bitcoin address, or pageToken is not a transaction id."| e0
-  n2 -.->|"The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open."| e1
-  n2 -.->|"mempool.space is unreachable, times out, or answers 5xx or 429."| e2
+  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The address is not a Bitcoin address, or pageToken is not a transaction id."| e1
+  n2 -.->|"The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open."| e2
+  n2 -.->|"mempool.space is unreachable, times out, or answers 5xx or 429."| e3
   n2 --> r0
 ```
 
@@ -68,6 +70,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
+- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
 - The address is not a Bitcoin address, or pageToken is not a transaction id. → The request is answered 400 before any outside call, so the cursor can never steer the request to another Esplora endpoint. Codes: `invalid_parameter`.
 - The request's time budget is spent, the host's shared rate limit is exhausted, or its circuit is open. → The request is answered 503. Codes: `request_budget_exhausted`, `upstream_rate_limited`, `upstream_unavailable`.
 - mempool.space is unreachable, times out, or answers 5xx or 429. → The same read goes to blockstream.info. A 400, 404 or 422 from either host is not retried and reaches the client with the same status; when both hosts fail without a status the request is answered 500. Codes: `server_error`.
@@ -76,6 +79,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | Status | Code |
 | --- | --- |
+| 400 | `bad_request` |
 | 400 | `invalid_parameter` |
 | 429 | `too_many_requests` |
 | 503 | `request_budget_exhausted` |

@@ -1037,6 +1037,7 @@ const underTxLimit = (root, trigger) => {
 };
 
 const NETWORK_SEGMENT = /-\{env\}|\{param\}|\{networkId\}/;
+const CHAIN_SEGMENT = /-\{env\}/;
 const TRANSACTION_FORMS = ['registry', 'allowlist', 'programs'];
 
 /** Item 6: the transaction forms; `param` is the registry entry the request's {id} names. */
@@ -1168,6 +1169,15 @@ const valueFindings = (root, repo, contract, reached) => {
       'errors',
       `code ${code} is not produced (assigned, a property value, or passed to a callee that takes the code) by the files this feature reaches, ${ERROR_HANDLER} or ${RATE_LIMIT}.`,
       'Remove it, or name the code the code produces.'
+    );
+  // A route whose path names a network sits behind a resolver (the chain mount of src/index.js,
+  // or the multinetwork middleware) that answers 400 bad_request for a network the stage does
+  // not serve. The mount is not a file the walk reaches, so the rule is stated here.
+  if (keys.some((key) => CHAIN_SEGMENT.test(key)) && !codes.includes('bad_request'))
+    add(
+      'errors',
+      'does not list bad_request, which a network this stage does not serve is answered with (status 400).',
+      'Add status 400, code bad_request.'
     );
   for (const code of list(contract.onFailure).flatMap((failure) => list(failure?.errors)))
     if (!codes.includes(code))

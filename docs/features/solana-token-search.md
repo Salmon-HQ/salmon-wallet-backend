@@ -18,19 +18,21 @@ flowchart TD
   c0[("cache src/infrastructure/cache/cache-helper.js")]
   s0{{"Triton One"}}
   s1{{"CoinGecko (token list)"}}
-  e0[/"400 missing_parameter, invalid_parameter"/]
-  e1[/"500 server_error"/]
+  e0[/"400 bad_request"/]
+  e1[/"400 missing_parameter, invalid_parameter"/]
   e2[/"500 server_error"/]
-  e3[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
+  e3[/"500 server_error"/]
+  e4[/"503 request_budget_exhausted, upstream_rate_limited, upstream_unavailable"/]
   r0(["shaped by src/resources/solana/solana-ft-batch-resource.js"])
   n0 --> n1 --> n2 --> n3 --> n4
   n4 -.-> c0
   n4 --> s0
   n3 --> s1
-  n2 -.->|"The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed."| e0
-  n2 -.->|"The token list snapshot cannot be rebuilt from CoinGecko and no 48-hour copy exists."| e1
-  n2 -.->|"The asset index read fails or answers an error."| e2
-  n2 -.->|"The request's time budget is spent, a provider's shared rate limit is exhausted, or its circuit is open."| e3
+  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed."| e1
+  n2 -.->|"The token list snapshot cannot be rebuilt from CoinGecko and no 48-hour copy exists."| e2
+  n2 -.->|"The asset index read fails or answers an error."| e3
+  n2 -.->|"The request's time budget is spent, a provider's shared rate limit is exhausted, or its circuit is open."| e4
   n2 --> r0
 ```
 
@@ -69,6 +71,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
+- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
 - The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed. → The request is answered 400 before any outside call. Codes: `missing_parameter`, `invalid_parameter`.
 - The token list snapshot cannot be rebuilt from CoinGecko and no 48-hour copy exists. → The search fails rather than answering from an empty list. Codes: `server_error`.
 - The asset index read fails or answers an error. → The search fails; there is no answer without the on-chain descriptions. Codes: `server_error`.
@@ -78,6 +81,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | Status | Code |
 | --- | --- |
+| 400 | `bad_request` |
 | 400 | `missing_parameter` |
 | 400 | `invalid_parameter` |
 | 429 | `too_many_requests` |

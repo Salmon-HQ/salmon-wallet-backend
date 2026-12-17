@@ -1070,8 +1070,14 @@ test('a route left out of a several-route contract is still uncovered', () => {
   assertFinding(errors, 'uncovered', 'trigger', 'GET /v1/thing/\\{id\\}/history');
 });
 
+const NETWORK_ERRORS = [
+  { status: 400, code: 'bad_request' },
+  { status: 500, code: 'server_error' },
+];
 /** A router whose network segment is `networkPath()`, for the chains of `multinetwork`. */
 const NETWORK_ROUTER = {
+  'src/middlewares/error-handler.js':
+    "const code = 'server_error';\nconst refusal = { error: 'bad_request' };\n",
   'src/constants/blockchains.js':
     "module.exports = { BITCOIN: 'bitcoin', SOLANA: 'solana', BLOCKCHAINS: ['bitcoin', 'solana'] };\n",
   'src/middlewares/multinetwork.js': 'module.exports = () => (req, res, next) => next();\n',
@@ -1083,14 +1089,21 @@ const NETWORK_ROUTER = {
 
 test('a network segment built in code is keyed by each chain multinetwork lets through', () => {
   const trigger = ['GET /v1/bitcoin-{env}/thing/{id}', 'GET /v1/solana-{env}/thing/{id}'];
-  assert.deepEqual(fieldFindings({ trigger }, NETWORK_ROUTER), []);
+  assert.deepEqual(fieldFindings({ trigger, errors: NETWORK_ERRORS }, NETWORK_ROUTER), []);
+  // The resolver in front of such a route refuses an unknown network with 400 bad_request.
+  assertFinding(
+    fieldFindings({ trigger }, NETWORK_ROUTER),
+    'thing-feature',
+    'errors',
+    'does not list bad_request'
+  );
   assertFinding(
     fieldFindings({ trigger: 'GET /v1/{param}/thing/{id}' }, NETWORK_ROUTER),
     'thing-feature',
     'trigger',
     'is not a route'
   );
-  const partial = fieldFindings({ trigger: trigger[1] }, NETWORK_ROUTER);
+  const partial = fieldFindings({ trigger: trigger[1], errors: NETWORK_ERRORS }, NETWORK_ROUTER);
   assertFinding(partial, 'uncovered', 'trigger', 'GET /v1/bitcoin-\\{env\\}/thing/\\{id\\}');
 });
 

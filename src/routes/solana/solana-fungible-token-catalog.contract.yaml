@@ -36,6 +36,10 @@ cache:
   ttlSeconds: 300
   file: src/repositories/solana/solana-ft-repository.js
 onFailure:
+  - when: The network in the path is not one this stage serves.
+    outcome: The request is answered 400 before the route runs.
+    errors:
+      - bad_request
   - when: CoinGecko cannot rebuild the snapshot (any of its three lists fails) and a 48-hour copy exists.
     outcome: The copy is served and the failure is logged.
   - when: CoinGecko cannot rebuild the snapshot and no copy exists.
@@ -48,6 +52,8 @@ onFailure:
   - when: The cached list is an empty array.
     outcome: It is treated as missing and the list is read again, so an empty catalog is never served for five minutes.
 errors:
+  - status: 400
+    code: bad_request
   - status: 429
     code: too_many_requests
   - status: 503

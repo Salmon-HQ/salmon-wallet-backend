@@ -35,6 +35,10 @@ cache:
   ttlSeconds: 3600
   file: src/infrastructure/cache/cache-helper.js
 onFailure:
+  - when: The network in the path is not one this stage serves.
+    outcome: The request is answered 400 before the route runs.
+    errors:
+      - bad_request
   - when: The query parameter is missing, or shorter than 2 or longer than 64 characters once trimmed.
     outcome: The request is answered 400 before any outside call.
     errors:
@@ -55,6 +59,8 @@ onFailure:
       - upstream_rate_limited
       - upstream_unavailable
 errors:
+  - status: 400
+    code: bad_request
   - status: 400
     code: missing_parameter
   - status: 400

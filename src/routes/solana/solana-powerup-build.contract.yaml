@@ -34,6 +34,10 @@ outsideSystems:
       - TRM_API_KEY
 cache: none
 onFailure:
+  - when: The network in the path is not one this stage serves.
+    outcome: The request is answered 400 before the route runs.
+    errors:
+      - bad_request
   - when: The id's row in the availability table is switched off, or the Powerup is not in the registry with a builder, or the stage file does not switch it on for this network.
     outcome: The request is answered 404 not_found, the same answer as a Powerup that does not exist.
     errors:
@@ -49,6 +53,12 @@ onFailure:
   - when: The country database cannot be opened, or a screening is needed and the Treasury list copy is missing or older than seven days.
     outcome: The request is answered 503.
     errors:
+      - upstream_unavailable
+  - when: The request's time budget is spent, or the Solana node's shared rate limit is exhausted or its circuit is open, when the build reads the node (the simulation aside, which has its own row).
+    outcome: The request is answered 503.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
       - upstream_unavailable
   - when: publicKey is missing or is not a Solana address, or a Powerup field is missing, malformed or too long (a Memo note over 256 bytes).
     outcome: The request is answered 400 before any call to the Solana node.
@@ -76,6 +86,8 @@ onFailure:
     outcome: The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
 errors:
   - status: 400
+    code: bad_request
+  - status: 400
     code: missing_parameter
   - status: 400
     code: invalid_parameter
@@ -99,6 +111,10 @@ errors:
     code: simulation_unavailable
   - status: 503
     code: network_catalog_unavailable
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
   - status: 503
     code: upstream_unavailable
   - status: 500

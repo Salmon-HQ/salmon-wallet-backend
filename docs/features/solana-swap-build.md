@@ -22,18 +22,20 @@ flowchart TD
   s4{{"Public Solana cluster (the same reads where Triton does not host the network)"}}
   s5{{"CoinGecko"}}
   s6{{"Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"}}
-  e0[/"400 invalid_parameter, missing_parameter"/]
-  e1[/"404 not_found"/]
-  e2[/"403 region_restricted"/]
-  e3[/"403 wallet_restricted"/]
-  e4[/"503 upstream_unavailable"/]
-  e5[/"422 token_not_supported"/]
-  e6[/"404 no_route"/]
-  e7[/"502 provider_bad_response, provider_fee_mismatch"/]
-  e8[/"502 provider_program_mismatch, provider_signer_mismatch"/]
-  e9[/"422, 500 slippage_exceeded, insufficient_funds, insufficient_sol, simulation_failed, swap_misconfigured"/]
-  e10[/"503 simulation_unavailable"/]
-  e11[/"503 upstream_rate_limited"/]
+  e0[/"400 bad_request"/]
+  e1[/"400 invalid_parameter, missing_parameter"/]
+  e2[/"404 not_found"/]
+  e3[/"403 region_restricted"/]
+  e4[/"403 wallet_restricted"/]
+  e5[/"503 upstream_unavailable"/]
+  e6[/"422 token_not_supported"/]
+  e7[/"404 no_route"/]
+  e8[/"502 provider_bad_response, provider_fee_mismatch"/]
+  e9[/"502 provider_program_mismatch, provider_signer_mismatch"/]
+  e10[/"422, 500 slippage_exceeded, insufficient_funds, insufficient_sol, simulation_failed, swap_misconfigured"/]
+  e11[/"503 simulation_unavailable"/]
+  e12[/"503 request_budget_exhausted"/]
+  e13[/"503 upstream_rate_limited"/]
   r0(["shaped by src/resources/solana/solana-swap-build-resource.js"])
   n0 --> n1 --> n2 --> n3
   n1 -->|"middleware"| n4
@@ -46,18 +48,20 @@ flowchart TD
   n1 -.->|"via solana-fungible-token-catalog"| s5
   n2 -.->|"via solana-fungible-token-catalog"| s6
   n1 -.->|"via solana-fungible-token-catalog"| s6
-  n2 -.->|"The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals."| e0
-  n2 -.->|"The stage file does not switch swap on, or the swap row is switched off."| e1
-  n2 -.->|"The caller's country is unavailable for swap or cannot be placed."| e2
-  n2 -.->|"On a Jupiter row, the wallet is on the block list or the Treasury list, or TRM Labs says it is sanctioned; or the provider refuses the taker."| e3
-  n2 -.->|"The country database cannot be opened, the Treasury list copy is missing or older than seven days on a Jupiter row, or the row names a provider with no configured credential."| e4
-  n2 -.->|"A mint carries a Token-2022 extension the router cannot trade, or the provider refuses a token."| e5
-  n2 -.->|"The provider finds no route."| e6
-  n2 -.->|"The provider's answer is unsigned or altered (0x), breaks the expected instruction shape (Jupiter), skips Salmon's fee, or the simulation shows the wallet losing more than the swap and its fees."| e7
-  n2 -.->|"The built transaction calls a program outside the swap allowlist, or needs a signature other than the wallet's."| e8
-  n2 -.->|"The simulation rejects the transaction."| e9
-  n2 -.->|"The node cannot simulate, or cannot report the simulation's effect on the wallet."| e10
-  n2 -.->|"The provider's rate limit is spent."| e11
+  n2 -.->|"The network in the path is not one this stage serves."| e0
+  n2 -.->|"The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals."| e1
+  n2 -.->|"The stage file does not switch swap on, or the swap row is switched off."| e2
+  n2 -.->|"The caller's country is unavailable for swap or cannot be placed."| e3
+  n2 -.->|"On a Jupiter row, the wallet is on the block list or the Treasury list, or TRM Labs says it is sanctioned; or the provider refuses the taker."| e4
+  n2 -.->|"The country database cannot be opened, the Treasury list copy is missing or older than seven days on a Jupiter row, or the row names a provider with no configured credential."| e5
+  n2 -.->|"A mint carries a Token-2022 extension the router cannot trade, or the provider refuses a token."| e6
+  n2 -.->|"The provider finds no route."| e7
+  n2 -.->|"The provider's answer is unsigned or altered (0x), breaks the expected instruction shape (Jupiter), skips Salmon's fee, or the simulation shows the wallet losing more than the swap and its fees."| e8
+  n2 -.->|"The built transaction calls a program outside the swap allowlist, or needs a signature other than the wallet's."| e9
+  n2 -.->|"The simulation rejects the transaction."| e10
+  n2 -.->|"The node cannot simulate, or cannot report the simulation's effect on the wallet."| e11
+  n2 -.->|"The request's time budget is already spent when a provider call or a read of the Solana node would start (the simulation and the priority-fee read aside, which have their own rows)."| e12
+  n2 -.->|"The provider's rate limit is spent."| e13
   n2 --> r0
 ```
 
@@ -103,6 +107,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 ## On failure
 
+- The network in the path is not one this stage serves. → The request is answered 400 before the route runs. Codes: `bad_request`.
 - The network is not solana-mainnet, a required field is missing, an address is not a Solana address, the two mints are the same, the slippage or the amount is not in the accepted form, or the amount does not fit the input token's decimals. → The request is answered 400 before the gate and before any provider call. Codes: `invalid_parameter`, `missing_parameter`.
 - The stage file does not switch swap on, or the swap row is switched off. → The request is answered 404, the same answer as a Powerup that does not exist. Codes: `not_found`.
 - The caller's country is unavailable for swap or cannot be placed. → The request is answered 403 before any provider call. Codes: `region_restricted`.
@@ -114,6 +119,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 - The built transaction calls a program outside the swap allowlist, or needs a signature other than the wallet's. → The request is answered 502 and logged; no transaction is returned. Codes: `provider_program_mismatch`, `provider_signer_mismatch`.
 - The simulation rejects the transaction. → The request is answered with the reason read from the logs (slippage, funds, SOL for fees, no route, unsupported token, misconfiguration) or 422 simulation_failed; no transaction is returned. Codes: `slippage_exceeded`, `insufficient_funds`, `insufficient_sol`, `simulation_failed`, `swap_misconfigured`.
 - The node cannot simulate, or cannot report the simulation's effect on the wallet. → The request is answered 503. Codes: `simulation_unavailable`.
+- The request's time budget is already spent when a provider call or a read of the Solana node would start (the simulation and the priority-fee read aside, which have their own rows). → The request is answered 503. Codes: `request_budget_exhausted`.
 - The provider's rate limit is spent. → The request is answered 503. Codes: `upstream_rate_limited`.
 - No fee account exists for either side. → The swap is built without Salmon's fee and SWAP_FEE_SKIPPED is logged; the user is not blocked.
 - The Solana node does not answer a read before the request's time budget runs out (25 seconds unless REQUEST_BUDGET_MS says otherwise). → The read is cut off at that moment instead of holding the request. A cut simulation or priority-fee read is handled as its own row says; a cut blockhash read fails the request.
@@ -122,6 +128,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 
 | Status | Code |
 | --- | --- |
+| 400 | `bad_request` |
 | 400 | `invalid_parameter` |
 | 400 | `missing_parameter` |
 | 403 | `region_restricted` |
@@ -140,6 +147,7 @@ Each profile's rate, timeout, retries and breaker are in [`src/infrastructure/pr
 | 502 | `provider_program_mismatch` |
 | 502 | `provider_signer_mismatch` |
 | 503 | `simulation_unavailable` |
+| 503 | `request_budget_exhausted` |
 | 503 | `upstream_rate_limited` |
 | 503 | `upstream_unavailable` |
 | 500 | `server_error` |
