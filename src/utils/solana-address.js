@@ -11,6 +11,7 @@
  */
 
 const { PublicKey } = require('@solana/web3.js');
+const bs58 = require('bs58');
 
 /**
  * @param {unknown} value
@@ -42,4 +43,21 @@ const findInvalidAddressParam = (params) => {
   return null;
 };
 
-module.exports = { isValidSolanaAddress, findInvalidAddressParam };
+/**
+ * A Solana signature is 64 bytes, base58-encoded. Format only — existence
+ * is the provider's answer, not this check's. A 32-byte address must fail,
+ * so this cannot reuse the PublicKey check above.
+ *
+ * @param {unknown} value
+ * @returns {boolean} true when `value` base58-decodes to exactly 64 bytes.
+ */
+const isValidSolanaSignature = (value) => {
+  if (typeof value !== 'string' || value.length === 0) return false;
+  try {
+    return (bs58.default || bs58).decode(value).length === 64;
+  } catch {
+    return false;
+  }
+};
+
+module.exports = { isValidSolanaAddress, isValidSolanaSignature, findInvalidAddressParam };

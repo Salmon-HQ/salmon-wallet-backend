@@ -223,7 +223,8 @@ describe('Solana Account Controller - E2E Tests', () => {
         },
         query: {
           pageSize: '10',
-          pageToken: 'sig-1',
+          pageToken:
+            '99eUso3aSbE9tqGSTXzo3TLfKb9RkMTURrHKQ1K7Zh3BbeqPevr5E1iCbpTjqHuTFLtfxTTD5ekfVuZFzQyEQf8',
         },
       };
 
@@ -243,6 +244,65 @@ describe('Solana Account Controller - E2E Tests', () => {
       await controller.listTransactions(req, createRes());
 
       expect(transactionService.getTransactions).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('pageToken validation and cache key (#215)', () => {
+    const ADDRESS = 'GrqhvnERtNP4Q97s5e2YiPC7zfUBtxQqk6knPa178Cs9';
+    const VALID_SIG =
+      '99eUso3aSbE9tqGSTXzo3TLfKb9RkMTURrHKQ1K7Zh3BbeqPevr5E1iCbpTjqHuTFLtfxTTD5ekfVuZFzQyEQf8';
+    const createRes = () => ({
+      status: jest.fn().mockReturnThis(),
+      send: jest.fn(),
+      json: jest.fn(),
+      locals: { network: { id: 'solana-mainnet', environment: 'mainnet', config: {} } },
+    });
+    const reqWith = (query) => ({ params: { address: ADDRESS }, query });
+
+    beforeEach(() => {
+      transactionService.getTransactions.mockResolvedValue({ data: [], meta: {} });
+    });
+
+    test.each([
+      ['garbage', 'sig-1'],
+      ['an address as token', ADDRESS],
+      ['non-base58', '0OIl'],
+      ['whitespace-padded', ` ${VALID_SIG} `],
+      ['an array', [VALID_SIG, VALID_SIG]],
+      ['an object', { sig: VALID_SIG }],
+    ])('rejects %s pageToken with 400 before the service', async (_label, pageToken) => {
+      const res = createRes();
+      await controller.listTransactions(reqWith({ pageToken }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({
+        error: 'bad_request',
+        error_description: 'pageToken is not a valid signature.',
+      });
+      expect(transactionService.getTransactions).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['absent', {}],
+      ['empty', { pageToken: '' }],
+      ['a valid signature', { pageToken: VALID_SIG }],
+    ])('accepts %s pageToken', async (_label, query) => {
+      const res = createRes();
+      await controller.listTransactions(reqWith(query), res);
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(transactionService.getTransactions).toHaveBeenCalledTimes(1);
+    });
+
+    test('pageSize 25, 26 and 100 share one cache key', async () => {
+      for (const pageSize of ['25', '26', '100']) {
+        await controller.listTransactions(reqWith({ pageSize }), createRes());
+      }
+      expect(transactionService.getTransactions).toHaveBeenCalledTimes(1);
+    });
+
+    test('absent pageSize shares the served default 10 cache key', async () => {
+      await controller.listTransactions(reqWith({}), createRes());
+      await controller.listTransactions(reqWith({ pageSize: '10' }), createRes());
+      expect(transactionService.getTransactions).toHaveBeenCalledTimes(1);
     });
   });
 
