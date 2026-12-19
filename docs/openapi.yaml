@@ -480,7 +480,7 @@ paths:
           required: false
           schema:
             type: string
-          description: Cursor — signature to paginate before
+          description: Cursor — signature to paginate before (base58, 64 bytes)
       responses:
         '200':
           description: Array of enriched transaction resources
@@ -491,7 +491,13 @@ paths:
                 items:
                   $ref: '#/components/schemas/SolanaTransaction'
         '400':
-          $ref: '#/components/responses/InvalidNetwork'
+          description: >-
+            Unknown network id, invalid address, or a `pageToken` that is not
+            a valid signature (`bad_request`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/ServerError'
 

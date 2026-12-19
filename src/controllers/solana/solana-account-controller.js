@@ -5,7 +5,7 @@ const decorateTransaction = require('../../resources/solana/solana-transaction-r
 const transactionService = require('../../services/solana/solana-transaction-service');
 const stakeService = require('../../services/solana/stake-account-service');
 const stakeAccountResource = require('../../resources/solana/solana-stake-account-resource');
-const { isValidSolanaAddress } = require('../../utils/solana-address');
+const { isValidSolanaAddress, isValidSolanaSignature } = require('../../utils/solana-address');
 const {
   buildCacheKey,
   isFirstPageQuery,
@@ -19,17 +19,18 @@ const {
  * service does not read, or a second spelling of one it does (`010`, `TRUE`),
  * would otherwise mint a fresh key on every request.
  *
- * Mirrors `solana-transaction-service`: the page size is read with
- * `parseInt` and no path serves under 1 or over 100; `includeSpam` is on only
- * for `true`.
+ * Mirrors the size actually served: the page size is read with `parseInt`,
+ * no path serves under 1 or over 25 (RPC ceiling and the Triton history
+ * batch cap), and an absent/unparseable size serves the default 10;
+ * `includeSpam` is on only for `true`.
  *
  * @param {object} query - `req.query`.
- * @returns {{pageSize: number|null, includeSpam: boolean}}
+ * @returns {{pageSize: number, includeSpam: boolean}}
  */
 const historyCacheParams = (query) => {
   const pageSize = parseInt(query.pageSize, 10);
   return {
-    pageSize: Number.isNaN(pageSize) ? null : Math.min(Math.max(pageSize, 1), 100),
+    pageSize: Number.isNaN(pageSize) ? 10 : Math.min(Math.max(pageSize, 1), 25),
     includeSpam: String(query.includeSpam).toLowerCase() === 'true',
   };
 };
@@ -52,6 +53,14 @@ const listTransactions = async (req, res) => {
     return res.status(400).json({
       error: 'bad_request',
       error_description: 'address is not a valid Solana address.',
+    });
+  }
+
+  const { pageToken } = req.query;
+  if (pageToken !== undefined && pageToken !== '' && !isValidSolanaSignature(pageToken)) {
+    return res.status(400).json({
+      error: 'bad_request',
+      error_description: 'pageToken is not a valid signature.',
     });
   }
 
