@@ -19,8 +19,7 @@ Two active rulesets. Bypass is the **admin** role only (`actor_id: 5`,
 - **Required status checks** (strict: branch must be up to date):
   `lint / test / config`, `hermetic integration (redis)`,
   `workflow security lint`, `conventional PR title`,
-  `local validator (v1 transactions)`. `mainnet v1 feature status` is
-  schedule-only and deliberately not required.
+  `local validator (v1 transactions)`.
 - **Require code scanning results**: CodeQL, security alerts `high_or_higher`,
   other alerts `errors`. OpenSSF Scorecard also uploads SARIF (tool
   "Scorecard", `.github/workflows/scorecard.yml`) but is deliberately not a
