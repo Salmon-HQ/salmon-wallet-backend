@@ -405,8 +405,7 @@ Three workflows split the suites by determinism (specs 001–003 under
 - **`deploy.yml`** (tag `prod/v*`, and the newest such tag on the 2nd of
   every month): re-runs lint + unit as a pre-deploy gate.
 
-Every scheduled workflow (`integration-external.yml`, `deploy.yml`,
-`solana-validator.yml`) ends with a `report-failure` job that calls
+Every scheduled workflow (`integration-external.yml`, `deploy.yml`) ends with a `report-failure` job that calls
 `report-scheduled-failure.yml`: a failed or timed-out scheduled run opens an
 issue assigned to a maintainer, or comments on it while it stays open.
 GitHub's own email for a scheduled run reaches only whoever last edited its
@@ -428,11 +427,10 @@ airdrops — and the suites skip when nothing answers on that port. Today it
 holds the bare-RPC history path reading a real version 1 (4096-byte)
 transaction through the pinned `@solana/web3.js`.
 
-- **`solana-validator.yml`** (PRs + `main` + nightly): the `local-validator`
+- **`solana-validator.yml`** (PRs + `main` + manual dispatch): the `local-validator`
   job installs a pinned Solana CLI (cached by version), boots a
   `solana-test-validator` on the runner and runs the tier above, so it is
-  part of the PR gate. The nightly run repeats it, and a failure there opens
-  an issue.
+  part of the PR gate.
 
 ## Testing policy for contributions
 

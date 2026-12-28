@@ -13,8 +13,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: '41 6 * * *' # daily 06:41 UTC — off the top-of-hour spike
   workflow_dispatch:
 
 permissions: {}
@@ -31,7 +29,6 @@ env:
 jobs:
   local-validator:
     name: local validator (v1 transactions)
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -80,16 +77,3 @@ jobs:
         run: npm run test:integration:local-validator
         env:
           SOLANA_LOCAL_RPC_URL: http://127.0.0.1:8899
-
-  report-failure:
-    name: open an issue for a failed scheduled run
-    needs: [local-validator]
-    if: >-
-      always() && github.event_name == 'schedule' &&
-      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
-    permissions:
-      issues: write
-    uses: $/.github/workflows/report-scheduled-failure.yml
-    with:
-      title: Nightly Solana validator checks failing
-      consequence: Version 1 transactions broke against the local validator.
