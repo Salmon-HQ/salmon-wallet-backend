@@ -27,7 +27,7 @@ const { getByMints } = require('./solana-ft-service');
 const { loadRpcEnrichment } = require('./solana-rpc-enrichment');
 const { RECEIVE } = require('../../constants/transaction-types');
 const { isNftTokenStandard } = require('../../constants/token-standards');
-const { SOL_ADDRESS } = require('../../constants/solana-constants');
+const { SOL_ADDRESS, MAX_TRANSACTION_VERSION } = require('../../constants/solana-constants');
 const { toOrigin, toSafeError } = require('../../infrastructure/log-redaction');
 const {
   buildCacheKey,
@@ -36,12 +36,9 @@ const {
 } = require('../../infrastructure/cache/transaction-history-cache');
 
 const COMMITMENT = 'confirmed';
-// Integer 1, never the string "1": opts this reader into v1 (4096-byte)
-// transactions. Without it the RPC answers -32015 for any page that contains
-// one once the feature is live on mainnet.
 const TRANSACTION_CONFIG = {
   commitment: COMMITMENT,
-  maxSupportedTransactionVersion: 1,
+  maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
 };
 
 // NOTE: deliberately NOT the resource's `collectNftMints` — that one is

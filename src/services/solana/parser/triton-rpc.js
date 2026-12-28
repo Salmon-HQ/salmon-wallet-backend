@@ -22,12 +22,10 @@
 const axios = require('axios');
 const { providerCall } = require('../../../infrastructure/providers/provider-client');
 const tritonClient = require('../../../infrastructure/triton-client');
+const { MAX_TRANSACTION_VERSION } = require('../../../constants/solana-constants');
 
 const DEFAULT_COMMITMENT = 'confirmed';
 const DEFAULT_TIMEOUT_MS = 15000;
-// Integer 1, never the string "1": opts every reader into v1 (4096-byte)
-// transactions. Without it the RPC answers -32015 for any page containing one.
-const MAX_TX_VERSION = 1;
 const DEFAULT_HISTORY_LIMIT = 10;
 
 const buildRequest = (id, method, params) => ({
@@ -107,7 +105,7 @@ const getParsedTransaction = async (signature, environment = 'mainnet') => {
     signature,
     {
       commitment: DEFAULT_COMMITMENT,
-      maxSupportedTransactionVersion: MAX_TX_VERSION,
+      maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
       encoding: 'jsonParsed',
     },
   ];
@@ -149,7 +147,7 @@ const getParsedTransactionsBatch = async (signatures, environment = 'mainnet') =
       sig,
       {
         commitment: DEFAULT_COMMITMENT,
-        maxSupportedTransactionVersion: MAX_TX_VERSION,
+        maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
         encoding: 'jsonParsed',
       },
     ])
@@ -212,7 +210,7 @@ const getTransactionsForAddress = async (
       limit: limit ?? DEFAULT_HISTORY_LIMIT,
       sortOrder,
       commitment: DEFAULT_COMMITMENT,
-      maxSupportedTransactionVersion: MAX_TX_VERSION,
+      maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
       encoding: 'jsonParsed',
       transactionDetails: 'full',
     },

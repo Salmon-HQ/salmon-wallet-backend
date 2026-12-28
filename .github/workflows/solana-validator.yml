@@ -5,11 +5,6 @@
 # unlimited local airdrops), so it sits in the PR gate. The CLI release is
 # pinned and cached; the only network use is the one-time download.
 #
-# `mainnet-feature-status` runs nightly and FAILS ON PURPOSE the day the v1
-# transaction feature (SIMD-0296) activates on mainnet: that is the cue to
-# revisit the `@solana/web3.js` prerelease pin and anything else that was
-# sized for "v1 exists only on devnet". Acknowledge it by removing the job.
-#
 # Same security model as ci.yml: empty top-level permissions, actions pinned
 # to full SHAs, `persist-credentials: false`.
 name: Solana node checks
@@ -86,40 +81,9 @@ jobs:
         env:
           SOLANA_LOCAL_RPC_URL: http://127.0.0.1:8899
 
-  mainnet-feature-status:
-    name: mainnet v1 feature status
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - name: Cache Solana CLI
-        id: solana-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/share/solana/install
-          key: solana-cli-${{ runner.os }}-${{ env.SOLANA_CLI_VERSION }}
-
-      - name: Install Solana CLI
-        if: steps.solana-cache.outputs.cache-hit != 'true'
-        run: sh -c "$(curl -sSfL "https://release.anza.xyz/${SOLANA_CLI_VERSION}/install")"
-
-      # Public mainnet RPC, read-only, no key. `status` is `inactive` today;
-      # `active` (or `pending`) turns this job red until someone removes it.
-      - name: Check SIMD-0296 (transaction v1) on mainnet
-        run: |
-          export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
-          status=$(solana feature status txv1aq4pp281K9um3tnPgkfX8UqtFT6wcVW3hNezGLL \
-            --url mainnet-beta --output json | jq -r '.features[0].status')
-          echo "transaction v1 on mainnet: ${status}"
-          if [ "${status}" != "inactive" ]; then
-            echo "::error::Transaction v1 is '${status}' on mainnet — revisit the web3.js prerelease pin and remove this job once acknowledged."
-            exit 1
-          fi
-
   report-failure:
     name: open an issue for a failed scheduled run
-    needs: [local-validator, mainnet-feature-status]
+    needs: [local-validator]
     if: >-
       always() && github.event_name == 'schedule' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -128,4 +92,4 @@ jobs:
     uses: $/.github/workflows/report-scheduled-failure.yml
     with:
       title: Nightly Solana validator checks failing
-      consequence: Either v1 transactions broke against the local validator or v1 changed status on mainnet, which means revisiting the web3.js prerelease pin.
+      consequence: Version 1 transactions broke against the local validator.

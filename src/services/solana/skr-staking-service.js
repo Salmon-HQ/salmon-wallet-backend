@@ -23,6 +23,7 @@ const axios = require('axios');
 const { PublicKey } = require('@solana/web3.js');
 const bs58 = require('bs58').default || require('bs58');
 const { getRpcUrl } = require('../../infrastructure/triton-client');
+const { MAX_TRANSACTION_VERSION } = require('../../constants/solana-constants');
 const { providerCall } = require('../../infrastructure/providers/provider-client');
 const coingecko = require('../shared/coingecko-service');
 const catalog = require('./token-catalog-service');
@@ -279,7 +280,14 @@ const transactionEvents = async (signature, owner, locals) => {
   if (hit) return hit.events;
   const tx = await rpc(
     'getTransaction',
-    [signature, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }],
+    [
+      signature,
+      {
+        encoding: 'json',
+        maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
+        commitment: 'confirmed',
+      },
+    ],
     locals
   );
   // A node that lists a signature may not serve its transaction yet. Counting

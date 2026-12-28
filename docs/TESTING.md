@@ -431,10 +431,8 @@ transaction through the pinned `@solana/web3.js`.
 - **`solana-validator.yml`** (PRs + `main` + nightly): the `local-validator`
   job installs a pinned Solana CLI (cached by version), boots a
   `solana-test-validator` on the runner and runs the tier above, so it is
-  part of the PR gate. The nightly `mainnet-feature-status` job asks the
-  public mainnet RPC whether the v1 transaction feature (SIMD-0296) has
-  activated and **fails on purpose when it has** — the cue to revisit the
-  `@solana/web3.js` prerelease pin; acknowledge by removing that job.
+  part of the PR gate. The nightly run repeats it, and a failure there opens
+  an issue.
 
 ## Testing policy for contributions
 

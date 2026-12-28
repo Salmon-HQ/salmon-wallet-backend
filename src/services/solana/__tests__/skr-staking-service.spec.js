@@ -396,6 +396,10 @@ describe('ownerEvents', () => {
       'stake',
       'transfer',
     ]);
+    // Version 1 is live on mainnet: a reader capped at 0 gets -32015 for one.
+    for (const [, body] of calls('getTransaction')) {
+      expect(body.params[1].maxSupportedTransactionVersion).toBe(1);
+    }
 
     await ownerEvents(OWNER, SINCE, locals);
     expect(calls('getTransaction')).toHaveLength(2);
