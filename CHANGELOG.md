@@ -2,6 +2,21 @@
 
 All notable, user-visible changes to this API are recorded here, newest first. Releases are tag-driven (`prod/vX.Y.Z` from `main`, matching `package.json#version` — see `docs/DEPLOY.md`). Each release entry should list contract-relevant changes: new/changed/removed endpoints, response-shape changes, provider or behavior changes observable by clients.
 
+## 0.29.0 — 2026-12-29
+
+- No route added or removed. Changes a client can observe:
+  - `GET /v1/solana-*/account/:address/balance`: when CoinGecko fails the balance is served without prices instead of an error.
+  - `GET /v1/solana-*/account/:address/transactions`: a received NFT outside a verified collection follows the spam setting: hidden by default, counted in `meta.hidden`, returned with `includeSpam=true`. A transaction the node lists but does not return stays in its page as an `unknown` row, and a fallback row keeps the failure its signature reported.
+  - `GET /v1/bitcoin-*/account/:address/transactions`: a row shows the wallet's net movement, so an ordinary send reads as `send`, and `fee` appears only when the address spent coins.
+  - `GET /v1/solana-*/account/:address/stakes`: lists only the stake accounts the wallet can withdraw from.
+  - `GET /v1/solana-mainnet/skr/stake`: new field `historyAvailable`, false when the reward history could not be read in full.
+  - `GET /v1/solana-mainnet/powerups/availability`: new field `countryUnknown: true` when the reason is `region` because the country could not be determined.
+  - NFT listings are served without blocklist flags when the spam blocklist cannot be fetched.
+  - CoinGecko-backed routes answer `404` for a stored not-found on the fallback path too.
+  - Swap, burn, transfer and Powerup builds read the Solana node under the request's time budget: a node failure can answer `503` with `request_budget_exhausted`, `upstream_rate_limited` or `upstream_unavailable`. The error envelope is unchanged.
+  - `POST /v1/events`: a transaction event is stored and forwarded without the session id. Response unchanged.
+- AWS WAF: the anti-DDoS managed group blocks the requests it is most sure take part in a detected event instead of only counting them; its challenge rules still only count. `docs/DEPLOY.md` has the way back to counting.
+
 ## 0.28.2 — 2026-12-17
 
 - No API change. The deploy accepts the installer Serverless, Inc. publishes today, so the monthly redeploy that renews the country database runs again; without it Swap is refused everywhere once that database is 45 days old.
