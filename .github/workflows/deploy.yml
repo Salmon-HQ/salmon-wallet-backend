@@ -65,7 +65,7 @@ jobs:
           ref: ${{ needs.target.outputs.sha }}
       - name: Use Node.js from .nvmrc
         # v7.1.0. Cache is safe here: verify publishes nothing — it only gates.
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # zizmor: ignore[cache-poisoning]
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -177,7 +177,7 @@ jobs:
         # is explicit because setup-node v7 auto-enables the npm cache the day
         # package.json gains a `packageManager` field. (zizmor can't tell the
         # version from the SHA, hence the ignore.)
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # zizmor: ignore[cache-poisoning]
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -200,7 +200,7 @@ jobs:
         run: npm run check:serverless-cli
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::228067885724:role/GithubActionsRole
           role-session-name: gha-${{ github.run_id }}
