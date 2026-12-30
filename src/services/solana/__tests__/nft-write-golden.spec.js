@@ -8,9 +8,9 @@
  * Only the RPC is stubbed. The library reads the accounts below, decodes them,
  * resolves its default accounts and builds the instruction, and each resulting
  * transaction is pinned whole. A library upgrade that changes one account, its
- * order, a flag or the instruction data fails here; so does one that reads
- * differently the fields these services act on, or words differently the
- * error the "not the owner" answer is recognised by.
+ * order, a flag or the instruction data fails here; so does one that decodes
+ * these accounts differently, or words differently the error the "not the
+ * owner" answer is recognised by.
  *
  * The account bytes and the transactions were captured with
  * mpl-token-metadata 3.4.0. Regenerate them only when a change to these
@@ -121,7 +121,8 @@ const { fromWeb3JsPublicKey } = require('@metaplex-foundation/umi-web3js-adapter
 const burnService = require('../burn-service');
 const transferService = require('../nft-transfer-service');
 
-// A throwaway Umi used only to derive the addresses the stubbed RPC serves.
+// Built by the stubbed createUmi above: it derives the addresses the stub
+// serves and, in the decoding test, reads them back through that same stub.
 const referenceUmi = createUmi(NODE_URL).use(mplTokenMetadata());
 const toUmi = (address) => fromWeb3JsPublicKey(new PublicKey(address));
 const ataOf = (wallet) =>
@@ -161,6 +162,8 @@ const mintAccountData = () => {
   return data;
 };
 
+const FROZEN = 2;
+
 const tokenAccountData = ({ frozen }) => {
   const data = Buffer.alloc(AccountLayout.span);
   AccountLayout.encode(
@@ -171,7 +174,7 @@ const tokenAccountData = ({ frozen }) => {
       delegateOption: 0,
       delegate: PublicKey.default,
       // The Token Metadata program keeps a programmable NFT's token frozen.
-      state: frozen ? 2 : 1,
+      state: frozen ? FROZEN : 1,
       isNativeOption: 0,
       isNative: 0n,
       delegatedAmount: 0n,
@@ -302,7 +305,7 @@ describe('NFT transfer transaction', () => {
 });
 
 describe('what the library reads from the pinned accounts', () => {
-  test('the fields the NFT write services act on', async () => {
+  test('decodes to the values the accounts were written with', async () => {
     serveNft(METADATA_PROGRAMMABLE_IN_COLLECTION_HEX, { programmable: true });
 
     const asset = await fetchDigitalAssetWithAssociatedToken(referenceUmi, mint, toUmi(OWNER));
@@ -322,12 +325,13 @@ describe('what the library reads from the pinned accounts', () => {
     expect(asset.mint.decimals).toBe(0);
     expect(asset.token.amount).toBe(1n);
     expect(String(asset.token.owner)).toBe(OWNER);
+    expect(asset.token.state).toBe(FROZEN);
     expect(String(asset.tokenRecord.publicKey)).toBe(OWNER_TOKEN_RECORD);
     expect(asset.tokenRecord.state).toBe(TokenState.Unlocked);
   });
 });
 
-describe('a wallet that does not hold the NFT', () => {
+describe('a wallet with no token account for the NFT', () => {
   // The services recognise this case by the wording of the library's error.
   const serveWithoutOwnerToken = () => {
     serveNft(METADATA_PROGRAMMABLE_HEX, { programmable: true });
