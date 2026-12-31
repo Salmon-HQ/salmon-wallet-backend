@@ -248,7 +248,11 @@ describe('TritonProvider', () => {
     axios.post.mockResolvedValue({
       data: {
         result: [
-          { id: 'mint-a', content: { metadata: { name: 'A' }, links: { image: 'a.png' } } },
+          {
+            id: 'mint-a',
+            content: { metadata: { name: 'A' }, links: { image: 'a.png' } },
+            grouping: [{ group_key: 'collection', group_value: 'col' }],
+          },
           { id: 'mint-b', content: { metadata: { name: 'B' }, links: { image: 'b.png' } } },
         ],
       },
@@ -257,6 +261,8 @@ describe('TritonProvider', () => {
     const result = await tritonProvider.getNftMetadataBatch(['mint-a', 'mint-b'], 'mainnet');
     expect(result.get('mint-a').name).toBe('A');
     expect(result.get('mint-b').name).toBe('B');
+    expect(result.get('mint-a').verifiedCollection).toBe(true);
+    expect(result.get('mint-b').verifiedCollection).toBe(false);
   });
 
   it('returns empty Map when getNftMetadataBatch is called with empty mints', async () => {

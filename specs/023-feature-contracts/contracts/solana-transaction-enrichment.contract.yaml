@@ -1,0 +1,85 @@
+# Worked example: the file committed as
+# src/routes/solana/solana-transaction-enrichment.contract.yaml
+# Every value below was read from the code at 3891cb8 (see research.md).
+version: 1
+owner: Luca
+id: solana-transaction-enrichment
+kind: http
+summary: Lists the transactions of a Solana address, newest first, each described in plain terms (what moved, to whom, through which program).
+trigger: 'GET /v1/solana-{env}/account/{address}/transactions'
+networks:
+  - solana-mainnet
+  - solana-testnet
+  - solana-devnet
+availability: not-region-gated
+stageSwitch:
+  section: transactions
+files:
+  - src/routes/solana/solana-account-router.js
+  - src/controllers/solana/solana-account-controller.js
+  - src/services/solana/solana-transaction-service.js
+  - src/services/solana/providers/index.js
+  - src/services/solana/providers/triton-provider.js
+  - src/services/solana/parser/triton-rpc.js
+resource: src/resources/solana/solana-transaction-resource.js
+providerChoice: Where Triton hosts the network (mainnet; devnet when TRITON_RPC_URL_DEVNET is set) the enriched path reads Triton and the local parser classifies each transaction. Elsewhere (testnet always) only the unclassified reads run, against the public Solana cluster.
+outsideSystems:
+  - name: Triton One
+    profile: triton
+    settings:
+      - TRITON_RPC_URL
+      - TRITON_RPC_URL_DEVNET
+      - TRITON_API_TOKEN
+  - name: Public Solana cluster
+    profile: solana-public
+    settings: []
+  - name: CoinGecko (token catalog)
+    profile: coingecko
+    settings:
+      - COINGECKO_API_URL
+      - COINGECKO_API_KEY
+    through: solana-fungible-token-catalog
+  - name: NFT metadata hosts (the address each NFT names for its off-chain document)
+    profile: none
+    file: src/repositories/solana/nft-metadata-repository.js
+    settings: []
+    through: solana-nft-listing
+cache:
+  what: The first page of an address's history, per network, address, page size and spam setting.
+  where: Memory of each running instance (not shared between instances).
+  ttlSeconds: 15
+  file: src/infrastructure/cache/transaction-history-cache.js
+onFailure:
+  - when: The request's time budget is spent, Triton's shared rate limit is exhausted, or Triton's circuit is open.
+    outcome: The request is answered 503 at once; nothing falls back, because the fallback would read the same Triton endpoint under the same limits. On the public cluster the same three refusals also answer 503, since the unclassified read is already the last tier there.
+    errors:
+      - request_budget_exhausted
+      - upstream_rate_limited
+      - upstream_unavailable
+  - when: Any other failure of the enriched read, or a network Triton does not host.
+    outcome: The page is read again without classification (signatures, then each transaction) on the same endpoint, and every item is tagged _source rpc-standard. There is no second provider.
+    path:
+      - src/services/solana/solana-transaction-service.js
+      - src/services/solana/budgeted-connection.js
+  - when: The Triton endpoint does not offer the single-call history method (JSON-RPC -32601).
+    outcome: Triton itself is paged by signatures and batched transaction reads; logged once as TRITON_HISTORY_METHOD_MISSING.
+errors:
+  - status: 400
+    code: bad_request
+  - status: 503
+    code: request_budget_exhausted
+  - status: 503
+    code: upstream_rate_limited
+  - status: 503
+    code: upstream_unavailable
+  - status: 500
+    code: server_error
+limits:
+  rateLimit: global
+  pageSize:
+    min: 1
+    max: 25
+    default: 10
+  paging: The first page comes from Triton's single-call history method; deeper pages follow a signature cursor (pageToken).
+transaction: none
+uses: []

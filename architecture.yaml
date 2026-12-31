@@ -1,0 +1,165 @@
+# The repository's structural rules. npm run check:architecture judges the
+# code against this file, and docs/ARCHITECTURE-RULES.md is generated from it
+# (npm run generate:architecture). An exception list only shrinks: adding an
+# entry needs the owner's agreement in the pull request, and so does adding
+# an entry to a rule's `allowed` list or moving an exception there.
+version: 1
+
+# The files every rule reads: each file under a root whose name ends with an
+# extension, except inside a skipped folder or with a skipped ending.
+files:
+  roots: [src]
+  extensions: [.js]
+  skip:
+    folders: [__tests__, __mocks__]
+    endings: [.spec.js]
+
+# Named folders the rules talk about. A file belongs to every area whose
+# folder holds it.
+areas:
+  routes:
+    path: src/routes
+    purpose: wires paths and middlewares
+  controllers:
+    path: src/controllers
+    purpose: translates HTTP input/output
+  services:
+    path: src/services
+    purpose: owns business flow and orchestration
+  repositories:
+    path: src/repositories
+    purpose: talks to data sources or external providers
+  infrastructure:
+    path: src/infrastructure
+    purpose: holds the shared technical clients for data sources and external providers
+  resources:
+    path: src/resources
+    purpose: shapes public API payloads
+  constants:
+    path: src/constants
+    purpose: holds shared static data
+
+# Every other folder directly under a root, with the reason it is no area.
+# The check fails on a folder that is in neither list, and on an entry here
+# whose folder is gone.
+outside:
+  - path: src/analytics
+    reason: the analytics ingest, a Lambda function of its own beside the API
+  - path: src/availability
+    reason: decides per request where a capability is offered; used by middlewares and controllers
+  - path: src/jobs
+    reason: scheduled functions, entry points of their own beside the API
+  - path: src/middlewares
+    reason: run before controllers on the routes that mount them
+  - path: src/network-capabilities
+    reason: one configuration file per stage, read by a service
+  - path: src/utils
+    reason: small helpers several folders use
+
+rules:
+  - id: layers
+    kind: imports
+    label: layers
+    statement: A file never requires a layer above its own, a resource or a constant never requires the flow, and a controller reaches data sources through a service.
+    fix: A file never requires a layer above its own. Move the logic down, or pass the value in from the caller.
+    # The order a request passes through. A step never requires an earlier
+    # step, and may require a later one unless the bans below forbid it; areas
+    # listed together are side by side and may require each other.
+    flow: [routes, controllers, services, [repositories, infrastructure]]
+    # Bans beyond the flow: a file in `from` never requires a file in `to`.
+    bans:
+      - from: controllers
+        to: [repositories, infrastructure]
+      - from: resources
+        to: [routes, controllers, services, repositories, infrastructure]
+      - from: constants
+        to: [routes, controllers, services, repositories, infrastructure, resources]
+    exceptionsNote: Requires that break the rule today.
+    exceptions: []
+    # What the finder reports and stays for good, each with its reason. A new
+    # entry here is a decision of the owner, like a new exception.
+    allowed:
+      - entry: src/resources/shared/resource-includes.js -> src/services/shared/scam-service.js
+        why: Side-loading. This one file fetches a related value (here, the scam address list) only when the caller asks for it with include, so every other resource stays free of services.
+      - entry: src/resources/shared/resource-includes.js -> src/services/shared/trustwallet-service.js
+        why: Side-loading, as above, for the token logo list.
+
+  # A file's name says where it lives. `endings` gives an area the ending of
+  # its file names: a file that carries one lives in that area. In the areas
+  # under `every`, each file carries its area's ending; `free` lists the names
+  # that need none.
+  - id: names
+    kind: names
+    label: name
+    statement: A file whose name ends in `-router`, `-controller`, `-service`, `-repository` or `-resource` lives in the area that ending names, and every file in routes, controllers and repositories carries its area's ending, an `index` file aside. Services and resources also hold helpers, named for what they do.
+    fix: Rename the file so its ending names its area, or move it to the area its ending names.
+    endings:
+      routes: -router
+      controllers: -controller
+      services: -service
+      repositories: -repository
+      resources: -resource
+    every: [routes, controllers, repositories]
+    free: [index]
+    exceptionsNote: Files named another way today.
+    exceptions: []
+
+  # The contract check reads this rule by its id, so keep the id outbound.
+  - id: outbound
+    kind: text
+    label: outbound
+    statement: A file that opens a network client (axios, fetch, a Solana Connection, Umi) also goes through `providerCall` or `createBudgetedConnection`, which carry the budget, the breaker, the rate limit and the metrics.
+    fix: This file opens a network client outside providerCall. Wrap the call in providerCall (src/infrastructure/providers/provider-client.js) with a profile from profiles.js.
+    # A file breaks the rule when its text matches any pattern under `match`
+    # and none under `unless`. Each pattern carries one text it matches and
+    # one it does not, so a pattern that silently matches nothing fails.
+    match:
+      - pattern: require\(\s*['"]axios['"]\s*\)
+        matches: const http = require('axios');
+        doesNotMatch: const retry = require('axios-retry');
+      - pattern: \bnew Connection\(
+        matches: const connection = new Connection(url);
+        doesNotMatch: const pool = new ConnectionPool(url);
+      - pattern: \bcreateUmi\(
+        matches: const umi = createUmi(url);
+        doesNotMatch: const umi = recreateUmi(url);
+      - pattern: \bfetch\(
+        matches: const response = await fetch(url);
+        doesNotMatch: prefetch(url);
+    unless:
+      - pattern: \bproviderCall\(
+        matches: providerCall('rates', () => http.get(url));
+        doesNotMatch: const call = providerCalls[name];
+      - pattern: \bcreateBudgetedConnection\(
+        matches: const connection = createBudgetedConnection(url);
+        doesNotMatch: const connection = createConnection(url);
+    exceptionsNote: Files that open a network client outside providerCall today.
+    exceptions: []
+    # What the rule reports and stays for good, each with its reason. A new
+    # entry here is a decision of the owner, like a new exception.
+    allowed:
+      - entry: src/analytics/sink.js
+        why: The analytics ingest is a function of its own with no Redis, so a burst of events cannot take capacity from the API; the provider client keeps its breaker and its rate limit in Redis. The call to Google has its own 5 s limit, is best-effort, and the function runs at most 20 at a time.
+      - entry: src/repositories/solana/nft-metadata-repository.js
+        why: Each NFT names its own host, so there is no provider quota to share or to protect, and a page reads up to 100 documents; the provider client would add a Redis command to each. The fetch has its own bounds, 3 s per document, 8 at a time, 8 s per listing, and a failure is remembered for an hour.
+
+  # The two route rules compare src/routes with docs/openapi.yaml; their
+  # finders are written in the script.
+  - id: undocumentedRoutes
+    kind: custom
+    label: undocumented route
+    statement: Every route in `src/routes` is a path in `docs/openapi.yaml`.
+    fix: 'Add the path to docs/openapi.yaml: it is the public description the website publishes.'
+    finder: undocumentedRoutes
+    exceptionsNote: Routes with no path in docs/openapi.yaml yet.
+    exceptions: []
+
+  - id: pathsWithNoRoute
+    kind: custom
+    label: documented path with no route
+    statement: Every path in `docs/openapi.yaml` is a route in `src/routes`.
+    fix: docs/openapi.yaml describes a path src/routes does not serve. Remove it, or fix the path.
+    finder: pathsWithNoRoute
+    exceptionsNote: Paths in docs/openapi.yaml served by another Lambda function (the analytics ingest, `src/analytics/handler.js`), which `src/routes` does not mount.
+    exceptions:
+      - POST /v1/events

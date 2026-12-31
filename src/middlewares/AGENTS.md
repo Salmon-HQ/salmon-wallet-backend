@@ -8,7 +8,7 @@
 ## Current contents
 
 - `multinetwork.js` — resolves `req.params.networkId` to
-  `res.locals.network` from `src/constants/networks.js`. Supports a
+  `res.locals.network` from `src/infrastructure/networks.js`. Supports a
   `{ blockchains: [...] }` allowlist that calls `next('route')` to
   fall through when the resolved chain is not allowed for the current
   mount. The chain-mount loop in `src/index.js` relies on this filter

@@ -9,6 +9,7 @@
   - `network-catalog-service` (public network list)
   - `scam-service` (Phantom Labs blocklist per chain)
   - `trustwallet-service` (Trustwallet asset registry)
+  - `health-service` (the dependency check behind `/health`)
 - expose orchestration that several controllers / jobs reuse without going through a chain slice
 
 ## Rules

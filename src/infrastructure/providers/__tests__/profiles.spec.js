@@ -25,6 +25,9 @@ describe('profiles', () => {
       'blockstream',
       'dapp',
       'trm',
+      'phantom-blocklist',
+      'trustwallet',
+      'ofac-sdn',
       'jupiter',
       'zeroex',
     ]);

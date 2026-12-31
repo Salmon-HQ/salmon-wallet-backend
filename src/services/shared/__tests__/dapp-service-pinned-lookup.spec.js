@@ -21,12 +21,12 @@ jest.mock('../../../infrastructure/providers/provider-client', () => ({
     }
   }),
 }));
-jest.mock('../dapp-url-guard', () => {
-  const actual = jest.requireActual('../dapp-url-guard');
+jest.mock('../../../infrastructure/dapp-url-guard', () => {
+  const actual = jest.requireActual('../../../infrastructure/dapp-url-guard');
   return { ...actual, assertFetchableUrl: jest.fn() };
 });
 
-const { assertFetchableUrl } = require('../dapp-url-guard');
+const { assertFetchableUrl } = require('../../../infrastructure/dapp-url-guard');
 const { getMetadata } = require('../dapp-service');
 
 describe('dapp-service pinned lookup', () => {

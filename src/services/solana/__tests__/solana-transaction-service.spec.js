@@ -275,6 +275,52 @@ describe('Solana Transaction Service - unit tests', () => {
     expect(result.meta.hidden).toBe(1);
   });
 
+  test('hides a received NFT with no verified collection; keeps one whose metadata did not load', async () => {
+    const nftReceive = (signature, mint) => ({
+      ...receiveOf(signature, mint),
+      tokenTransfers: [
+        {
+          fromUserAccount: 'airdropper',
+          toUserAccount: address,
+          mint,
+          tokenStandard: 'NonFungible',
+        },
+      ],
+    });
+    heliusService.getEnhancedTransactionHistory.mockResolvedValue({
+      data: [
+        nftReceive('sig-real', 'real'),
+        nftReceive('sig-bait', 'bait'),
+        nftReceive('sig-unknown', 'unknown'),
+      ],
+      meta: {},
+    });
+    heliusService.getNftMetadataBatch.mockResolvedValue(
+      new Map([
+        ['real', { name: 'Real', verifiedCollection: true }],
+        ['bait', { name: 'USDC reward', verifiedCollection: false }],
+      ])
+    );
+    heliusTransactionResource.mockImplementation(async (tx) => ({
+      id: tx.signature,
+      type: 'receive',
+      feePayer: tx.feePayer,
+      inputs: tx.tokenTransfers.map((t) => ({ contract: t.mint, isNft: true })),
+      outputs: [],
+    }));
+
+    const hidden = await service.getTransactions(address, { pageSize: 10 }, locals);
+    expect(hidden.data.map((t) => t.id)).toEqual(['sig-real', 'sig-unknown']);
+    expect(hidden.meta.hidden).toBe(1);
+
+    const shown = await service.getTransactions(
+      address,
+      { pageSize: 10, includeSpam: 'true' },
+      locals
+    );
+    expect(shown.data).toHaveLength(3);
+  });
+
   test('never hides a transfer the user signed, even of an unverified token', async () => {
     heliusService.getEnhancedTransactionHistory.mockResolvedValue({
       data: [{ ...receiveOf('sig-self', SPAM), feePayer: address }],

@@ -7,7 +7,11 @@
  * by `coingecko-service` when CoinGecko 429s or fails.
  */
 
-const { getCacheKey, getFromCache, storeInCache } = require('../helper');
+const {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const shortTermTtl = 300; // 5 minutes
 const longTermTtl = 21600; // 6 hours

@@ -9,13 +9,9 @@
  * compressing static account keys behind a lookup table.
  */
 
-const {
-  AddressLookupTableProgram,
-  Connection,
-  PublicKey,
-  Transaction,
-} = require('@solana/web3.js');
+const { AddressLookupTableProgram, PublicKey, Transaction } = require('@solana/web3.js');
 const { fromWeb3JsPublicKey } = require('@metaplex-foundation/umi-web3js-adapters');
+const { createBudgetedConnection } = require('./budgeted-connection');
 const { createTransactionResponseFromWeb3 } = require('./transaction-serialization');
 
 const LOOKUP_TABLE_EXTEND_CHUNK_SIZE = 20;
@@ -83,7 +79,7 @@ const createVersionedResponseFromInstructions = async (connection, feePayer, ins
  *
  * @param {Object} params
  * @param {string} params.owner - Owner / fee payer base58 address.
- * @param {string} params.nodeUrl - Solana RPC URL.
+ * @param {Object} params.locals - Request locals (`network.config.nodeUrl`, the deadline).
  * @param {VersionedTransaction} params.versionedTransaction - The oversized
  *   transaction whose static account keys should be compressed.
  * @returns {Promise<Object|null>} Object with `lookupTableAddress`,
@@ -91,8 +87,8 @@ const createVersionedResponseFromInstructions = async (connection, feePayer, ins
  *   (create + extend steps with `step` and `expectedLookupTableAddressCount`
  *   fields), or null if no compression is needed.
  */
-const createLookupTableFallbackTransactions = async ({ owner, nodeUrl, versionedTransaction }) => {
-  const connection = new Connection(nodeUrl, 'confirmed');
+const createLookupTableFallbackTransactions = async ({ owner, locals, versionedTransaction }) => {
+  const connection = createBudgetedConnection(locals.network.config.nodeUrl, locals);
   const ownerPublicKey = new PublicKey(owner);
   const lookupTableAddresses = collectLookupTableCandidateAddresses(versionedTransaction);
 

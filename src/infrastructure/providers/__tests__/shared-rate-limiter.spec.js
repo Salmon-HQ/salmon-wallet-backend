@@ -1,11 +1,11 @@
 'use strict';
 
-jest.mock('../../../repositories/data-source', () => {
+jest.mock('../../data-source', () => {
   const { FakeRedis } = require('../../../__tests__/helpers/fake-redis');
   return { redis: new FakeRedis() };
 });
 
-const { redis } = require('../../../repositories/data-source');
+const { redis } = require('../../data-source');
 const limiter = require('../shared-rate-limiter');
 
 const profile = { name: 'stub', rps: 10, burst: 2 };

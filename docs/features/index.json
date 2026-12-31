@@ -1,0 +1,1056 @@
+{
+  "format": 1,
+  "repository": "salmon-wallet-backend",
+  "features": [
+    {
+      "id": "analytics-events",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/analytics/analytics-events.contract.yaml",
+      "page": "docs/features/analytics-events.md",
+      "networks": [],
+      "triggers": [
+        "POST /v1/events"
+      ],
+      "parties": [
+        "Google Analytics 4 (Measurement Protocol, only with the ga4 sink)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "events_array_required"
+        },
+        {
+          "status": 400,
+          "code": "install_id_required"
+        },
+        {
+          "status": 400,
+          "code": "invalid_json"
+        },
+        {
+          "status": 400,
+          "code": "no_valid_events"
+        },
+        {
+          "status": 403,
+          "code": "origin_not_allowed"
+        },
+        {
+          "status": 405,
+          "code": "method_not_allowed"
+        }
+      ]
+    },
+    {
+      "id": "bitcoin-account-history",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/bitcoin/bitcoin-account-history.contract.yaml",
+      "page": "docs/features/bitcoin-account-history.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet"
+      ],
+      "triggers": [
+        "GET /v1/bitcoin-{env}/account/{address}/transactions"
+      ],
+      "parties": [
+        "blockstream.info (Esplora)",
+        "mempool.space (Esplora)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "bitcoin-unspent-outputs",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/bitcoin/bitcoin-unspent-outputs.contract.yaml",
+      "page": "docs/features/bitcoin-unspent-outputs.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet"
+      ],
+      "triggers": [
+        "GET /v1/bitcoin-{env}/account/{address}/utxo"
+      ],
+      "parties": [
+        "blockstream.info (Esplora)",
+        "mempool.space (Esplora)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 422,
+          "code": "utxo_set_too_large"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "capability-availability",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/capability-availability.contract.yaml",
+      "page": "docs/features/capability-availability.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/powerups/availability"
+      ],
+      "parties": [],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "network_catalog_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "coingecko-market-data",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/coingecko-market-data.contract.yaml",
+      "page": "docs/features/coingecko-market-data.md",
+      "networks": [],
+      "triggers": [
+        "GET /v1/chart/{coinId}",
+        "GET /v1/chart/{platform}/contract/{address}",
+        "GET /v1/coin/{coinId}",
+        "GET /v1/coin/{platform}/contract/{address}",
+        "GET /v1/exchange-rates"
+      ],
+      "parties": [
+        "CoinGecko"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 404,
+          "code": "chart_not_found"
+        },
+        {
+          "status": 404,
+          "code": "info_not_found"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "dapp-metadata",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/dapp-metadata.contract.yaml",
+      "page": "docs/features/dapp-metadata.md",
+      "networks": [],
+      "triggers": [
+        "GET /v1/dapp/metadata"
+      ],
+      "parties": [
+        "The website the wallet is connecting to (the url the request names)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "invalid_url"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 502,
+          "code": "dapp_unreachable"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        }
+      ]
+    },
+    {
+      "id": "multichain-account-balance",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/multichain/multichain-account-balance.contract.yaml",
+      "page": "docs/features/multichain-account-balance.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet",
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/bitcoin-{env}/account/{address}/balance",
+        "GET /v1/solana-{env}/account/{address}/balance"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Phantom blocklist on GitHub (the balance never reads it; the code is reached because the balance resource requires resource-includes.js, whose includeBlacklisted only the NFT listing calls)",
+        "Triton One",
+        "TrustWallet asset CDN (token logos, only when the caller asks for include=logo)",
+        "blockstream.info (Esplora)",
+        "mempool.space (Esplora)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "network-catalog",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/network-catalog.contract.yaml",
+      "page": "docs/features/network-catalog.md",
+      "networks": [
+        "bitcoin-mainnet",
+        "bitcoin-testnet",
+        "ethereum-mainnet",
+        "ethereum-sepolia",
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/networks"
+      ],
+      "parties": [
+        "CoinGecko (only its attribution text is read; the check reaches the file that holds it, and this route makes no call)"
+      ],
+      "errors": [
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "network_catalog_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "service-info",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/shared/service-info.contract.yaml",
+      "page": "docs/features/service-info.md",
+      "networks": [],
+      "triggers": [
+        "GET /health",
+        "GET /status"
+      ],
+      "parties": [],
+      "errors": [
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        }
+      ]
+    },
+    {
+      "id": "solana-fungible-token-catalog",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-fungible-token-catalog.contract.yaml",
+      "page": "docs/features/solana-fungible-token-catalog.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/ft/verified"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-nft-burn",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-nft-burn.contract.yaml",
+      "page": "docs/features/solana-nft-burn.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "POST /v1/solana-{env}/nft/{mintAddress}"
+      ],
+      "parties": [
+        "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a burn does not get that far)",
+        "Triton One (asset index, and the network's Solana node where Triton hosts it)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "nft_not_found"
+        },
+        {
+          "status": 422,
+          "code": "burn_not_supported"
+        },
+        {
+          "status": 422,
+          "code": "burn_transaction_too_large"
+        },
+        {
+          "status": 422,
+          "code": "nft_not_owned"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "burn_transaction"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-nft-listing",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-nft-listing.contract.yaml",
+      "page": "docs/features/solana-nft-listing.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/nft"
+      ],
+      "parties": [
+        "NFT metadata hosts (the address each NFT names for its off-chain document)",
+        "Phantom blocklist (GitHub)",
+        "Public Solana cluster",
+        "Triton One",
+        "TrustWallet asset CDN (the listing never reads it; the code is reached because the NFT resource requires resource-includes.js, whose includeLogo only the balance calls)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "nfts_not_found"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-nft-transfer",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-nft-transfer.contract.yaml",
+      "page": "docs/features/solana-nft-transfer.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "POST /v1/solana-{env}/nft/{mintAddress}/transfer"
+      ],
+      "parties": [
+        "Public Solana cluster (the code reads a nameless Token-2022 NFT's name through it where Triton does not host the network; there the asset lookup already answers 404, so a transfer does not get that far)",
+        "Triton One (asset index, and the network's Solana node where Triton hosts it)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "nft_not_found"
+        },
+        {
+          "status": 422,
+          "code": "nft_not_owned"
+        },
+        {
+          "status": 422,
+          "code": "transfer_not_supported"
+        },
+        {
+          "status": 422,
+          "code": "transfer_transaction_too_large"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 500,
+          "code": "transfer_transaction"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-powerup-build",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-powerup-build.contract.yaml",
+      "page": "docs/features/solana-powerup-build.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/powerups/{id}/build"
+      ],
+      "parties": [
+        "Public Solana cluster (the same reads where Triton does not host the network)",
+        "TRM Labs (sanctions screening, receives the wallet address; see provider choice for when)",
+        "Triton One (the network's Solana node where Triton hosts it, for the blockhash, recent priority fees, lookup tables and the simulation)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 400,
+          "code": "note_too_long"
+        },
+        {
+          "status": 403,
+          "code": "region_restricted"
+        },
+        {
+          "status": 403,
+          "code": "wallet_restricted"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 422,
+          "code": "simulation_failed"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 502,
+          "code": "provider_program_mismatch"
+        },
+        {
+          "status": 502,
+          "code": "provider_signer_mismatch"
+        },
+        {
+          "status": 503,
+          "code": "network_catalog_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "simulation_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-skr-staking",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-skr-staking.contract.yaml",
+      "page": "docs/features/solana-skr-staking.md",
+      "networks": [
+        "solana-mainnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/skr/stake"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-stake-accounts",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-stake-accounts.contract.yaml",
+      "page": "docs/features/solana-stake-accounts.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/account/{address}/stakes"
+      ],
+      "parties": [
+        "CoinGecko",
+        "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-swap-build",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-swap-build.contract.yaml",
+      "page": "docs/features/solana-swap-build.md",
+      "networks": [
+        "solana-mainnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/ft/swap/build"
+      ],
+      "parties": [
+        "0x (swap instructions; receives the mints, the amount, the slippage, the wallet address and the fee settings; every answer's signature is checked)",
+        "CoinGecko",
+        "Jupiter (Metis swap build; receives the mints, the amount, the slippage, the wallet address and the fee settings)",
+        "Public Solana cluster (the same reads where Triton does not host the network)",
+        "TRM Labs (sanctions screening on Jupiter rows; receives the wallet address)",
+        "Triton One (asset index; reached through solana-ft-service, which this route shares with token search; the verified list never calls it)",
+        "Triton One (the network's Solana node where Triton hosts it, for token accounts, the blockhash, recent priority fees, lookup tables and the simulation)"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 400,
+          "code": "unknown_mint"
+        },
+        {
+          "status": 403,
+          "code": "region_restricted"
+        },
+        {
+          "status": 403,
+          "code": "wallet_restricted"
+        },
+        {
+          "status": 404,
+          "code": "no_route"
+        },
+        {
+          "status": 404,
+          "code": "not_found"
+        },
+        {
+          "status": 422,
+          "code": "insufficient_funds"
+        },
+        {
+          "status": 422,
+          "code": "insufficient_sol"
+        },
+        {
+          "status": 422,
+          "code": "simulation_failed"
+        },
+        {
+          "status": 422,
+          "code": "slippage_exceeded"
+        },
+        {
+          "status": 422,
+          "code": "token_not_supported"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 500,
+          "code": "swap_misconfigured"
+        },
+        {
+          "status": 502,
+          "code": "provider_bad_response"
+        },
+        {
+          "status": 502,
+          "code": "provider_fee_mismatch"
+        },
+        {
+          "status": 502,
+          "code": "provider_program_mismatch"
+        },
+        {
+          "status": 502,
+          "code": "provider_signer_mismatch"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "simulation_unavailable"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-token-search",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-token-search.contract.yaml",
+      "page": "docs/features/solana-token-search.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/ft/search"
+      ],
+      "parties": [
+        "CoinGecko (token list)",
+        "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 400,
+          "code": "invalid_parameter"
+        },
+        {
+          "status": 400,
+          "code": "missing_parameter"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "solana-transaction-enrichment",
+      "kind": "http",
+      "version": 1,
+      "owner": "Luca",
+      "contract": "src/routes/solana/solana-transaction-enrichment.contract.yaml",
+      "page": "docs/features/solana-transaction-enrichment.md",
+      "networks": [
+        "solana-devnet",
+        "solana-mainnet",
+        "solana-testnet"
+      ],
+      "triggers": [
+        "GET /v1/solana-{env}/account/{address}/transactions"
+      ],
+      "parties": [
+        "CoinGecko (token catalog)",
+        "NFT metadata hosts (the address each NFT names for its off-chain document)",
+        "Public Solana cluster",
+        "Triton One"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "code": "bad_request"
+        },
+        {
+          "status": 429,
+          "code": "too_many_requests"
+        },
+        {
+          "status": 500,
+          "code": "server_error"
+        },
+        {
+          "status": 503,
+          "code": "request_budget_exhausted"
+        },
+        {
+          "status": 503,
+          "code": "upstream_rate_limited"
+        },
+        {
+          "status": 503,
+          "code": "upstream_unavailable"
+        }
+      ]
+    }
+  ],
+  "uncovered": [
+    "job listTokensJob",
+    "job recordSkrSharePriceJob",
+    "job refreshPricesJob",
+    "job refreshSanctionsJob"
+  ]
+}

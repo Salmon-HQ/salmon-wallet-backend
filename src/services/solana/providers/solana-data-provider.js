@@ -105,7 +105,7 @@
  *   be fetched (does not throw on 404 / not-found).
  *
  * @property {(mints: string[], environment: string) =>
- *            Promise<Map<string, {name, symbol, image}>>} getNftMetadataBatch
+ *            Promise<Map<string, {name, symbol, image, verifiedCollection}>>} getNftMetadataBatch
  *   DAS getAssets for multiple mints. Returns a Map keyed by mint.
  *
  * @property {(ownerAddress: string,

@@ -45,7 +45,7 @@ const {
   SOL_LOGO,
 } = require('../../constants/solana-constants');
 const { normalizeIpfsUrl } = require('./content-urls');
-const imageOverrides = require('../../services/solana/nft-image-override-service');
+const imageOverrides = require('./nft-image-overrides');
 const { computeWalletDelta } = require('./wallet-delta');
 const { isNftTokenStandard } = require('../../constants/token-standards');
 const { deriveAction } = require('./transaction-action');

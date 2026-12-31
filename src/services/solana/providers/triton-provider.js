@@ -35,6 +35,7 @@ const { resolveToken2022Metadata } = require('./token2022-metadata');
 const { parseTransaction } = require('../parser');
 const {
   isHeldByOwner,
+  dasCollection,
   transformDasAsset,
   fetchToken2022NftsByOwner,
   paginateNfts,
@@ -268,19 +269,20 @@ const provider = {
 
     const signatures = signatureInfos.map((info) => info.signature);
     const enriched = await enrichSignatures(signatures, environment);
-    const data = enriched
-      .map((tx, i) => {
-        if (!tx) return null;
-        return {
-          ...tx,
-          // Carry through fields RPC reports separately so consumers can use
-          // them without re-querying.
-          slot: signatureInfos[i].slot,
-          blockTime: signatureInfos[i].blockTime,
-          confirmationStatus: signatureInfos[i].confirmationStatus,
-        };
-      })
-      .filter(Boolean);
+    const data = enriched.map((tx, i) => {
+      const info = signatureInfos[i];
+      return {
+        // A transaction the node listed but did not return is kept as a row
+        // with what the list says of it (time, result). Dropped, it would
+        // never show: the next page starts after this batch's last signature.
+        ...(tx ?? parseTransaction({ ...info, meta: { err: info.err } }, info)),
+        // Carry through fields RPC reports separately so consumers can use
+        // them without re-querying.
+        slot: info.slot,
+        blockTime: info.blockTime,
+        confirmationStatus: info.confirmationStatus,
+      };
+    });
 
     return {
       data,
@@ -314,7 +316,8 @@ const provider = {
   },
 
   /**
-   * DAS getAssets → Map<mint, metadata>.
+   * DAS getAssets → Map<mint, metadata>. `verifiedCollection` is what the
+   * history's spam filter reads; a mint DAS did not answer for has no entry.
    */
   async getNftMetadataBatch(mints, environment = 'mainnet') {
     const result = new Map();
@@ -329,6 +332,7 @@ const provider = {
             name: metadata?.name || null,
             symbol: metadata?.symbol || null,
             image: links?.image || null,
+            verifiedCollection: dasCollection(asset)?.verified === true,
           });
         }
       });
@@ -345,7 +349,7 @@ const provider = {
    * Token-2022 enumeration deliberately uses the Triton RPC URL rather than
    * `locals.network.config.nodeUrl`, so this leg stays on the same provider as
    * the DAS call above. `nodeUrl` resolves to Triton whenever it is configured
-   * (`constants/networks.js` → `solanaNodeUrl`), but to the public cluster
+   * (`infrastructure/networks.js` → `solanaNodeUrl`), but to the public cluster
    * when it is not, and that split would be invisible here.
    */
   async getNftsByOwner(publicKeyStr, options = {}, locals) {

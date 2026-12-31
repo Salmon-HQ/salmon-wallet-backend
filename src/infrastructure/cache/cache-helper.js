@@ -2,12 +2,11 @@
 
 /**
  * Shared Redis cache primitives — key building plus JSON get/set with
- * swallow-and-log error handling. Consumed directly by the cache layer
- * (e.g. `price-cache`) and re-exported by `src/repositories/helper.js`
- * for the repository layer.
+ * swallow-and-log error handling. Consumed by the cache layer (e.g.
+ * `price-cache`) and by the repositories.
  */
 
-const { redis } = require('../../repositories/data-source');
+const { redis } = require('../data-source');
 const { name } = require('../../../package.json');
 const { sleep } = require('../rate-limiting/rate-limiter');
 const { remainingMs } = require('../providers/request-deadline');

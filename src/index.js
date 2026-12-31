@@ -27,7 +27,7 @@ const rateLimit = require('./middlewares/rate-limit');
 const errorHandler = require('./middlewares/error-handler');
 const { requestDeadline } = require('./infrastructure/providers/request-deadline');
 const handler = require('./handler');
-const NETWORKS = require('./constants/networks');
+const NETWORKS = require('./infrastructure/networks');
 const { BLOCKCHAINS } = require('./constants/blockchains');
 
 // Raise Node's 250ms per-address connect budget before any provider is

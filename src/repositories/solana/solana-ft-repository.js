@@ -1,6 +1,10 @@
 'use strict';
 
-const { getCacheKey, getFromCache, storeInCache } = require('../helper');
+const {
+  getCacheKey,
+  getFromCache,
+  storeInCache,
+} = require('../../infrastructure/cache/cache-helper');
 
 const verifiedTtl = 300; // 5 minutos
 

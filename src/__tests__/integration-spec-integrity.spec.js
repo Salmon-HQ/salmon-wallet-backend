@@ -27,7 +27,7 @@ describe('integration-spec integrity guard', () => {
     it('extracts default, destructured, bare and chained relative requires', () => {
       const source = `
         const service = require('../my-service');
-        const { redis, quit } = require('../../repositories/data-source');
+        const { redis, quit } = require('../../infrastructure/data-source');
         const axios = require('axios');
         const dns = require('node:dns/promises');
         require('./side-effect');
@@ -37,7 +37,11 @@ describe('integration-spec integrity guard', () => {
 
       expect(bindings).toEqual([
         { binding: 'service', names: null, requestPath: '../my-service' },
-        { binding: null, names: ['redis', 'quit'], requestPath: '../../repositories/data-source' },
+        {
+          binding: null,
+          names: ['redis', 'quit'],
+          requestPath: '../../infrastructure/data-source',
+        },
         { binding: 'url', names: null, requestPath: '../../infrastructure/client' },
       ]);
       expect(barePaths).toEqual(

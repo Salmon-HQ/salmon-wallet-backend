@@ -9,6 +9,16 @@ jest.mock('../../../repositories/shared/scam-repository', () => ({
   saveUrls: jest.fn(),
 }));
 
+jest.mock('../../../infrastructure/providers/circuit-breaker', () => ({
+  check: jest.fn(),
+  recordSuccess: jest.fn(),
+  recordFailure: jest.fn().mockResolvedValue(false),
+}));
+jest.mock('../../../infrastructure/providers/shared-rate-limiter', () => ({
+  acquire: jest.fn().mockResolvedValue(0),
+}));
+jest.mock('../../../infrastructure/providers/metrics', () => ({ emit: jest.fn() }));
+
 const http = require('axios');
 const repository = require('../../../repositories/shared/scam-repository');
 const service = require('../scam-service');

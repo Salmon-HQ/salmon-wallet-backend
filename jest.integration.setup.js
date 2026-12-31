@@ -6,7 +6,7 @@
  * Redis client; left open, it keeps Jest from exiting after the last suite.
  */
 
-const { redis } = require('./src/repositories/data-source');
+const { redis } = require('./src/infrastructure/data-source');
 
 afterAll(async () => {
   if (redis.getClient().isOpen) await redis.quit();

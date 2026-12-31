@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Test double for `src/repositories/data-source`'s `redis` with the same
+ * Test double for `src/infrastructure/data-source`'s `redis` with the same
  * command surface the provider layer uses, plus `eval` implementing the
  * token-bucket semantics of `shared-rate-limiter.js`'s Lua script in JS
  * (refill by elapsed ms from the caller-supplied `now`, cap at burst,

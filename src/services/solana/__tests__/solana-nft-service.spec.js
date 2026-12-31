@@ -1,5 +1,6 @@
 'use strict';
 
+const provider = require('../providers');
 const repository = require('../../../repositories/solana/solana-nft-repository');
 const burnService = require('../burn-service');
 const addressService = require('../solana-address-service');
@@ -7,6 +8,11 @@ const service = require('../solana-nft-service');
 const { SolanaNftNotFoundError } = require('../solana-nft-burn-errors');
 
 jest.mock('../../../repositories/solana/solana-nft-repository');
+jest.mock('../providers', () => ({
+  ...jest.requireActual('../providers'),
+  getNftsByOwner: jest.fn(),
+  getNftByMint: jest.fn(),
+}));
 jest.mock('../burn-service', () => ({
   burnMasterEditionTransaction: jest.fn(),
   burnEditionsTransaction: jest.fn(),
@@ -16,6 +22,7 @@ jest.mock('../burn-service', () => ({
 jest.mock('../solana-address-service');
 jest.mock('../nft-metadata-hydrator', () => ({
   hydrateMany: jest.fn(async (nfts) => nfts),
+  hydrate: jest.fn(async (nft) => nft),
 }));
 
 describe('Solana NFT Service - burn transaction', () => {
@@ -32,7 +39,7 @@ describe('Solana NFT Service - burn transaction', () => {
   });
 
   test('throws not found when the NFT does not exist', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue(null);
+    provider.getNftByMint.mockResolvedValue(null);
 
     await expect(
       service.createBurnTransaction('missing-mint', 'owner-address', locals)
@@ -40,7 +47,7 @@ describe('Solana NFT Service - burn transaction', () => {
   });
 
   test('uses compressed burn for compressed NFTs', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: true,
       edition: { isOriginal: true },
@@ -60,7 +67,7 @@ describe('Solana NFT Service - burn transaction', () => {
   });
 
   test('uses programmable burn for programmable NFTs', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'ProgrammableNonFungible',
       compressed: false,
       edition: { isOriginal: true },
@@ -78,7 +85,7 @@ describe('Solana NFT Service - burn transaction', () => {
   });
 
   test('uses master edition burn for original editions', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: true },
@@ -96,7 +103,7 @@ describe('Solana NFT Service - burn transaction', () => {
   });
 
   test('uses edition burn for printed editions', async () => {
-    repository.findFromSourceWithMint.mockResolvedValue({
+    provider.getNftByMint.mockResolvedValue({
       tokenStandard: 'V1_NFT',
       compressed: false,
       edition: { isOriginal: false },
@@ -126,7 +133,7 @@ describe('Solana NFT Service - list', () => {
       data: [{ name: 'Limited Drop' }, { name: 'Limited Drop' }, { name: 'Limited Drop #3' }],
       pagination: { total: 3 },
     };
-    repository.findByOwner.mockResolvedValue(page);
+    provider.getNftsByOwner.mockResolvedValue(page);
     const locals = {};
 
     const result = await service.list({ publicKey: 'owner' }, locals);
@@ -136,7 +143,7 @@ describe('Solana NFT Service - list', () => {
   });
 
   it('passes an empty page through untouched', async () => {
-    repository.findByOwner.mockResolvedValue(null);
+    provider.getNftsByOwner.mockResolvedValue(null);
     const locals = {};
 
     expect(await service.list({ publicKey: 'owner' }, locals)).toBeNull();
@@ -163,5 +170,46 @@ describe('Solana NFT Service - filterSpam', () => {
       data: [clean, scored, blacklisted],
       hidden: { spam: 0, fungible: 1 },
     });
+  });
+});
+
+describe('Solana NFT Service - find', () => {
+  const locals = { network: { id: 'solana-mainnet' } };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    repository.getByAddress.mockResolvedValue(null);
+  });
+
+  it('returns the cached NFT without reading the provider', async () => {
+    const cached = { mint: { address: 'mint-1' } };
+    repository.getByAddress.mockResolvedValue(cached);
+
+    const result = await service.find('mint-1', locals);
+
+    expect(repository.getByAddress).toHaveBeenCalledWith('mint-1', locals);
+    expect(result).toBe(cached);
+    expect(provider.getNftByMint).not.toHaveBeenCalled();
+    expect(repository.saveByAddress).not.toHaveBeenCalled();
+  });
+
+  it('reads the provider on a miss and caches what it returns', async () => {
+    const transformed = { mint: { address: 'mint-2' }, owner: 'owner-2', name: 'Mint Two' };
+    provider.getNftByMint.mockResolvedValue(transformed);
+
+    const result = await service.find('mint-2', locals);
+
+    expect(provider.getNftByMint).toHaveBeenCalledWith('mint-2', locals);
+    expect(result).toBe(transformed);
+    expect(repository.saveByAddress).toHaveBeenCalledWith('mint-2', transformed, locals);
+  });
+
+  it('does not cache when the provider returns null', async () => {
+    provider.getNftByMint.mockResolvedValue(null);
+
+    const result = await service.find('mint-3', locals);
+
+    expect(result).toBeNull();
+    expect(repository.saveByAddress).not.toHaveBeenCalled();
   });
 });

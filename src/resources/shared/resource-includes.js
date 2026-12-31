@@ -2,6 +2,7 @@
 
 const scamService = require('../../services/shared/scam-service');
 const trustwalletService = require('../../services/shared/trustwallet-service');
+const { getNativeLogo } = require('../../constants/trustwallet');
 const { includeProperty } = require('../../../packages/api-utils');
 
 const BLACKLISTED_MINTS = new Set([
@@ -53,7 +54,14 @@ const includeBlacklisted = async (blockchain, resource, include, key, context) =
   }
 
   const eagerLoad = async () => {
-    return scamService.listUrls(blockchain, context.locals);
+    // The list is a spam hint on top of the listing: without it nothing is
+    // flagged, which is better than no listing at all.
+    try {
+      return await scamService.listUrls(blockchain, context.locals);
+    } catch (err) {
+      console.error('Could not get the scam list', err.message);
+      return [];
+    }
   };
 
   const mediaHostname = hostnameOf(resource.media);
@@ -93,7 +101,7 @@ const includeLogo = async (resource, include, key, context) => {
 
   const select = (tokens) => {
     if (type === 'native') {
-      return trustwalletService.getNativeLogo(blockchain, context.locals);
+      return getNativeLogo(blockchain);
     }
     const token = tokens?.find(
       ({ address }) => address?.toLowerCase() === resource.address?.toLowerCase()

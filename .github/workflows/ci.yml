@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -63,6 +63,30 @@ jobs:
       # A ceiling that only goes down (scripts/check-duplication.mjs).
       - name: Duplicated lines at the ceiling
         run: npm run check:duplication
+
+      # Layer direction, outbound calls through providerCall, and routes
+      # against docs/openapi.yaml, each with a list of today's exceptions that
+      # only shrinks (rules and lists in architecture.yaml). The check's own fixtures
+      # run first so it cannot silently stop catching.
+      - name: Architecture rules
+        run: |
+          node --test scripts/check-architecture.test.mjs
+          npm run check:architecture
+
+      # Each feature contract (src/**/*.contract.yaml) against the code, and its
+      # generated page in docs/features/; the fixtures run first.
+      - name: Feature contracts
+        run: |
+          node --test scripts/check-contracts.test.mjs
+          npm run check:contracts
+
+      # Every route the apps' contracts call is served by a contract here
+      # under the same name, read from the frontend's staging branch (public,
+      # no token): a route cannot go while the apps still call it.
+      - name: Every route the apps call is served
+        run: |
+          node --test scripts/check-frontend-routes.test.mjs
+          npm run check:frontend-routes
 
       # Zero-width, bidirectional and tag characters in tracked files. The
       # diff view does not draw them, so a reviewer cannot see an instruction
@@ -122,7 +146,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -151,6 +175,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: false

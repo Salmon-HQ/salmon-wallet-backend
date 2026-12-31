@@ -19,8 +19,7 @@ Two active rulesets. Bypass is the **admin** role only (`actor_id: 5`,
 - **Required status checks** (strict: branch must be up to date):
   `lint / test / config`, `hermetic integration (redis)`,
   `workflow security lint`, `conventional PR title`,
-  `local validator (v1 transactions)`. `mainnet v1 feature status` is
-  schedule-only and deliberately not required.
+  `local validator (v1 transactions)`.
 - **Require code scanning results**: CodeQL, security alerts `high_or_higher`,
   other alerts `errors`. OpenSSF Scorecard also uploads SARIF (tool
   "Scorecard", `.github/workflows/scorecard.yml`) but is deliberately not a
@@ -43,6 +42,11 @@ adds to them:
   requires: `lint / test / config`, `hermetic integration (redis)`,
   `local validator (v1 transactions)`, `workflow security lint`,
   `conventional PR title`.
+  It requires two more, which only run on pull requests into `staging`:
+  `blueprint exemption lists do not grow` and `clean-context review verdict`
+  (`.github/workflows/pr-rules.yml`). A job that its own condition skips,
+  such as the first one on a pull request labelled `blueprint-exception`,
+  counts as passed.
 - `staging` and `main`: pushes are restricted to the one maintainer who
   merges, and the rule holds for administrators too. Merging a pull request
   is a push, so nobody else can merge.
@@ -221,6 +225,20 @@ creates it with no branch rule:
      -q '.branch_policies[] | "\(.id) \(.type) \(.name)"'
    gh api -X DELETE repos/Salmon-HQ/salmon-wallet-backend/environments/production/deployment-branch-policies/<id of main>
    ```
+
+The `staging` environment works the same way for `deploy-staging.yml`: it
+admits the branch `staging` only, and `GithubActionsStagingRole` trusts the
+subject `…:environment:staging` and nothing else. Its policy,
+`GithubActionsStagingPolicy`, names the staging stack, API, schedules and
+params, so a staging deploy cannot touch prod.
+
+```bash
+gh api -X PUT repos/Salmon-HQ/salmon-wallet-backend/environments/staging \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/Salmon-HQ/salmon-wallet-backend/environments/staging/deployment-branch-policies \
+  -f name=staging -f type=branch
+```
 
 ## 7. Who can push
 

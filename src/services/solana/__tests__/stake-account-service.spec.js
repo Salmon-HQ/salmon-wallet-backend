@@ -140,7 +140,23 @@ describe('stakeState', () => {
 });
 
 describe('listStakeAccounts', () => {
-  test('lists the account once though the wallet is both staker and withdrawer', async () => {
+  test('leaves out an account the wallet only manages, whose SOL someone else withdraws', async () => {
+    rpcWith(
+      defaults({
+        getProgramAccounts: ([program, config]) => {
+          if (program.startsWith('Config')) return [];
+          const offset = config.filters.find((f) => f.memcmp).memcmp.offset;
+          return offset === 12 ? [stakeAccount()] : [];
+        },
+      })
+    );
+
+    const { accounts } = await listStakeAccounts(WALLET, locals);
+
+    expect(accounts).toEqual([]);
+  });
+
+  test('lists the account the wallet can withdraw from', async () => {
     rpcWith(defaults());
 
     catalog.logoOf.mockResolvedValue('https://assets.coingecko.com/solana.jpg');
@@ -167,7 +183,7 @@ describe('listStakeAccounts', () => {
       .filter(([, b]) => b.params[0].startsWith('Stake'))
       .map(([, b]) => b.params[1].filters.find((f) => f.memcmp).memcmp.offset)
       .sort();
-    expect(offsets).toEqual([12, 44]);
+    expect(offsets).toEqual([44]);
   });
 
   test('carries the rewards of the last five completed epochs, newest first', async () => {

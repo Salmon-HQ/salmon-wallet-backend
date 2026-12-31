@@ -74,7 +74,9 @@ const POWERUPS = {
     endpoints: [],
   },
   // Reference transaction-building Powerup: one Memo instruction. Listed
-  // only where a stage enables it (today: `local`).
+  // only where a stage enables it (today: `local`). The wallet's own manifest
+  // lists it as `community` on purpose, to exercise that path; the label a
+  // user reads comes from there, not from this tier.
   memo: {
     tier: 'core',
     networks: ['solana-mainnet', 'solana-devnet'],

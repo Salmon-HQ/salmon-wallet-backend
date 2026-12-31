@@ -6,13 +6,15 @@ jest.mock('../../../../packages/api-utils', () => ({
 jest.mock('../../../services/solana/powerups/powerup-build-service', () => ({ build: jest.fn() }));
 jest.mock('../../../availability/country-resolver', () => ({ countryOfRequest: jest.fn() }));
 jest.mock('../../../availability/availability-table', () => ({ loadTable: jest.fn() }));
-jest.mock('../../../availability/availability-service', () => ({ listFor: jest.fn() }));
+jest.mock('../../../services/solana/powerups/powerup-availability-service', () => ({
+  listFor: jest.fn(),
+}));
 
 const controller = require('../solana-powerups-controller');
 const buildService = require('../../../services/solana/powerups/powerup-build-service');
 const { countryOfRequest } = require('../../../availability/country-resolver');
 const { loadTable } = require('../../../availability/availability-table');
-const availabilityService = require('../../../availability/availability-service');
+const availabilityService = require('../../../services/solana/powerups/powerup-availability-service');
 
 const PAYER = '86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY';
 

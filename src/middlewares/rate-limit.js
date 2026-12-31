@@ -2,7 +2,7 @@
 
 const { resolveSourceIp } = require('../../packages/network-utils');
 
-const { redis } = require('../repositories/data-source');
+const { redis } = require('../infrastructure/data-source');
 const { MemoryStore } = require('../infrastructure/providers/memory-store');
 
 // Counts kept in this process while Redis is unreachable or slow: one

@@ -4,7 +4,7 @@ jest.mock('../../../../packages/health-check', () => ({
   healthCheck: jest.fn(),
 }));
 
-jest.mock('../../../repositories/data-source', () => ({
+jest.mock('../../../infrastructure/data-source', () => ({
   redis: {},
 }));
 

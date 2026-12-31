@@ -1,6 +1,6 @@
 'use strict';
 
-jest.mock('../../data-source', () => ({
+jest.mock('../../../infrastructure/data-source', () => ({
   redis: {
     exists: jest.fn(),
     sendCommand: jest.fn(),
@@ -9,14 +9,14 @@ jest.mock('../../data-source', () => ({
     del: jest.fn(),
   },
 }));
-jest.mock('../../helper', () => ({
+jest.mock('../../../infrastructure/cache/cache-helper', () => ({
   getCacheKey: jest.fn((suffix) => `k:${suffix}`),
   getFromCache: jest.fn(),
   storeInCache: jest.fn().mockResolvedValue(undefined),
 }));
 
-const { redis } = require('../../data-source');
-const { storeInCache } = require('../../helper');
+const { redis } = require('../../../infrastructure/data-source');
+const { storeInCache } = require('../../../infrastructure/cache/cache-helper');
 const repository = require('../sanctions-repository');
 
 describe('sanctions-repository', () => {

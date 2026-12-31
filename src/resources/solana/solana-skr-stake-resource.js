@@ -22,6 +22,8 @@ module.exports = (result) => ({
   payouts: result.payouts ?? null,
   // Rewards are listed from this record on; null before the first one.
   historySince: result.historySince ?? null,
+  // False when the history could not be read, so its emptiness is not a fact.
+  historyAvailable: result.historyAvailable,
   positions: result.positions.map((position) => ({
     address: position.address,
     staked: String(position.staked),

@@ -5,13 +5,13 @@ jest.mock('../../../infrastructure/providers/provider-client', () => ({
 }));
 
 jest.mock('axios', () => ({ get: jest.fn() }));
-jest.mock('../dapp-url-guard', () => {
-  const actual = jest.requireActual('../dapp-url-guard');
+jest.mock('../../../infrastructure/dapp-url-guard', () => {
+  const actual = jest.requireActual('../../../infrastructure/dapp-url-guard');
   return { ...actual, assertFetchableUrl: jest.fn() };
 });
 
 const http = require('axios');
-const { assertFetchableUrl, DappUrlError } = require('../dapp-url-guard');
+const { assertFetchableUrl, DappUrlError } = require('../../../infrastructure/dapp-url-guard');
 const { getMetadata, extractOpenGraphTags } = require('../dapp-service');
 
 const htmlWith = (tags) => `<!doctype html><html><head>${tags}</head><body>ignored</body></html>`;

@@ -1,8 +1,7 @@
 'use strict';
 
-const { healthCheck } = require('../../../packages/health-check');
 const { name, version } = require('../../../package.json');
-const { redis } = require('../../repositories/data-source');
+const healthService = require('../../services/shared/health-service');
 const { countryOfRequest, databaseBuiltAt } = require('../../availability/country-resolver');
 
 /** The country gate's view of this request, or nulls when its database cannot be opened. */
@@ -44,13 +43,13 @@ const status = async (req, res) => {
 /**
  * Runs the dependency health check (Redis) and reports status.
  *
- * @param {import('express').Request} req - Passed through to `healthCheck`.
+ * @param {import('express').Request} req - Passed through to the health service.
  * @param {import('express').Response} res - Responds with the status code and info
- *   payload returned by `healthCheck` (200 when healthy, non-200 otherwise).
+ *   payload the health service returns (200 when healthy, non-200 otherwise).
  * @returns {Promise<void>}
  */
 const health = async (req, res) => {
-  let { statusCode, info } = await healthCheck(req, { REDIS: redis });
+  const { statusCode, info } = await healthService.check(req);
 
   res.status(statusCode).send(info);
 };

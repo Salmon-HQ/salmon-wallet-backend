@@ -9,6 +9,16 @@ jest.mock('../../../repositories/shared/trustwallet-repository', () => ({
   saveTokens: jest.fn(),
 }));
 
+jest.mock('../../../infrastructure/providers/circuit-breaker', () => ({
+  check: jest.fn(),
+  recordSuccess: jest.fn(),
+  recordFailure: jest.fn().mockResolvedValue(false),
+}));
+jest.mock('../../../infrastructure/providers/shared-rate-limiter', () => ({
+  acquire: jest.fn().mockResolvedValue(0),
+}));
+jest.mock('../../../infrastructure/providers/metrics', () => ({ emit: jest.fn() }));
+
 const http = require('axios');
 const repository = require('../../../repositories/shared/trustwallet-repository');
 const service = require('../trustwallet-service');
@@ -40,16 +50,10 @@ describe('trustwallet-service', () => {
     const result = await service.listTokens('ethereum', locals);
 
     expect(http.get).toHaveBeenCalledWith(
-      'https://assets-cdn.trustwallet.com/blockchains/ethereum/tokenlist.json'
+      'https://assets-cdn.trustwallet.com/blockchains/ethereum/tokenlist.json',
+      expect.any(Object)
     );
     expect(repository.saveTokens).toHaveBeenCalledWith('ethereum', tokens, locals);
     expect(result).toBe(tokens);
-  });
-
-  it('builds the native logo URL deterministically without a network call', () => {
-    const result = service.getNativeLogo('bitcoin');
-
-    expect(result).toBe('https://assets-cdn.trustwallet.com/blockchains/bitcoin/info/logo.png');
-    expect(http.get).not.toHaveBeenCalled();
   });
 });

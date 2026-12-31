@@ -28,6 +28,14 @@ const isHeldByOwner = (asset) => {
   return tokenInfo?.supply !== 0 && tokenInfo?.balance !== 0;
 };
 
+/** The asset's collection as DAS reports it; `transformDasAsset` explains `verified`. */
+const dasCollection = (asset) => {
+  const collection = asset.grouping?.find((g) => g.group_key === 'collection');
+  return collection
+    ? { key: collection.group_value, verified: collection.verified !== false }
+    : null;
+};
+
 /**
  * Canonical normalization for a DAS asset response into the FE NFT shape.
  * Gives the resolver one wallet-canonical NFT shape.
@@ -63,7 +71,6 @@ const transformDasAsset = (asset, owner) => {
   const metadata = asset.content?.metadata || {};
   const links = asset.content?.links || {};
   const files = asset.content?.files || [];
-  const collection = asset.grouping?.find((g) => g.group_key === 'collection');
 
   return {
     mint: { address: asset.id },
@@ -76,9 +83,7 @@ const transformDasAsset = (asset, owner) => {
       asset.authorities?.find((a) => a.scopes?.includes('full'))?.address || null,
     sellerFeeBasisPoints: asset.royalty?.basis_points || 0,
     creators: asset.creators || [],
-    collection: collection
-      ? { key: collection.group_value, verified: collection.verified !== false }
-      : null,
+    collection: dasCollection(asset),
     // `edition_nonce` is the bump of the edition PDA, not an edition number: a
     // master edition reports 255 as readily as a print does, so reading it as
     // "0 means original" routed ordinary NFTs to the print-edition burn, which
@@ -180,6 +185,7 @@ const getPagination = (options = {}) => ({
 
 module.exports = {
   isHeldByOwner,
+  dasCollection,
   transformDasAsset,
   fetchToken2022NftsByOwner,
   paginateNfts,

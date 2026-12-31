@@ -188,4 +188,40 @@ describe('getEnhancedTransactionHistory — paginated (signature cursor)', () =>
     expect(result.data[0].signature).toBe('sigC');
     expect(result.meta.nextPageToken).toBe('sigC');
   });
+
+  it('keeps a transaction the node listed but did not return, as a row with its time and result', async () => {
+    const actual = jest.requireActual('../../parser').parseTransaction;
+    parseTransaction.mockImplementationOnce(actual).mockImplementationOnce(actual);
+    tritonRpc.getSignaturesForAddress.mockResolvedValue([
+      { signature: 'sigA', slot: 60, blockTime: 1600000100, err: null },
+      {
+        signature: 'sigB',
+        slot: 50,
+        blockTime: 1600000000,
+        err: { InstructionError: [0, 'Custom'] },
+        confirmationStatus: 'finalized',
+      },
+    ]);
+    tritonRpc.getParsedTransactionsBatch.mockResolvedValue([
+      { slot: 60, blockTime: 1600000100, transaction: { signatures: ['sigA'] }, meta: {} },
+      null,
+    ]);
+
+    const result = await provider.getEnhancedTransactionHistory(
+      'addr',
+      { limit: 5, before: 'cursorSig' },
+      'mainnet'
+    );
+
+    // Dropped, it would never show: the next page starts after it.
+    expect(result.data.map((tx) => tx.signature)).toEqual(['sigA', 'sigB']);
+    expect(result.data[1]).toMatchObject({
+      type: 'UNKNOWN',
+      blockTime: 1600000000,
+      timestamp: 1600000000,
+      transactionError: { InstructionError: [0, 'Custom'] },
+      confirmationStatus: 'finalized',
+    });
+    expect(result.meta.nextPageToken).toBe('sigB');
+  });
 });

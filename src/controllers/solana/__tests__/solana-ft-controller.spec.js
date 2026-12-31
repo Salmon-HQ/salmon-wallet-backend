@@ -11,6 +11,7 @@ jest.mock('../../../services/solana/solana-ft-service', () => ({
 }));
 jest.mock('../../../services/solana/swap/solana-swap-build-service', () => ({
   build: jest.fn(),
+  reviewData: jest.fn(async () => ({})),
   resolveAmount: jest.fn(),
   resolveSlippage: jest.fn(),
 }));
@@ -108,6 +109,7 @@ describe('solana-ft-controller', () => {
         error_description: 'Powerup swap is not available on solana-mainnet',
       });
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
     });
 
     it('rejects missing required params before any service call', async () => {
@@ -119,6 +121,7 @@ describe('solana-ft-controller', () => {
         error_description: 'Missing required query params: outputMint, publicKey',
       });
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
     });
 
     it('validateSwapQuery rejects an invalid address and identical mints, and passes a sound query', async () => {
@@ -136,6 +139,7 @@ describe('solana-ft-controller', () => {
       );
 
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
 
       const next = jest.fn();
       controller.validateSwapQuery({ query }, createRes(), next);
@@ -168,6 +172,7 @@ describe('solana-ft-controller', () => {
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({ error: 'unknown_mint', error_description: 'x' });
       expect(swapBuildService.build).not.toHaveBeenCalled();
+      expect(swapBuildService.reviewData).not.toHaveBeenCalled();
     });
 
     it('builds with the resolved amount/slippage, never forwarding fee params from the query', async () => {
@@ -186,6 +191,17 @@ describe('solana-ft-controller', () => {
       );
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.send).toHaveBeenCalledWith({ transaction: 'AQID' });
+    });
+
+    it('shapes the build together with the review data the service loads for it', async () => {
+      const review = { tokens: [{ id: USDC }], prices: new Map() };
+      swapBuildService.reviewData.mockResolvedValueOnce(review);
+      const res = createRes();
+
+      await controller.build({ query }, res);
+
+      expect(swapBuildService.reviewData).toHaveBeenCalledWith({ transaction: 'AQID' }, res.locals);
+      expect(res.send).toHaveBeenCalledWith({ transaction: 'AQID', ...review });
     });
   });
 });

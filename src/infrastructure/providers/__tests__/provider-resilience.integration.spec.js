@@ -7,7 +7,7 @@
  * Redis does not answer.
  */
 
-const { redis } = require('../../../repositories/data-source');
+const { redis } = require('../../data-source');
 const limiter = require('../shared-rate-limiter');
 const cache = require('../../cache/cache-helper');
 

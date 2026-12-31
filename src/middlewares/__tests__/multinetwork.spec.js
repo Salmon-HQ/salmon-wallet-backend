@@ -1,6 +1,6 @@
 'use strict';
 
-jest.mock('../../constants/networks', () => [
+jest.mock('../../infrastructure/networks', () => [
   { id: 'solana-mainnet', blockchain: 'solana' },
   { id: 'bitcoin-mainnet', blockchain: 'bitcoin' },
 ]);

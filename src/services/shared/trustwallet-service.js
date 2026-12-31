@@ -4,14 +4,15 @@
  * Trustwallet asset registry wrapper.
  *
  * Fetches the per-blockchain `tokenlist.json` from Trustwallet's public
- * assets CDN and exposes the native chain logo URL. Token lists are
+ * assets CDN. Token lists are
  * cached through `trustwallet-repository`.
  */
 
 const http = require('axios');
 const repository = require('../../repositories/shared/trustwallet-repository');
+const { providerCall } = require('../../infrastructure/providers/provider-client');
 
-const BASE_URL = 'https://assets-cdn.trustwallet.com/blockchains';
+const { BASE_URL } = require('../../constants/trustwallet');
 
 /**
  * Return the Trustwallet token list for the given blockchain. Cached
@@ -27,7 +28,12 @@ const listTokens = async (blockchain, locals) => {
     return cachedTokens;
   }
 
-  const { data } = await http.get(`${BASE_URL}/${blockchain}/tokenlist.json`);
+  const { data } = await providerCall(
+    'trustwallet',
+    ({ timeout, signal }) =>
+      http.get(`${BASE_URL}/${blockchain}/tokenlist.json`, { timeout, signal }),
+    { locals, environment: 'global', operationName: 'token list' }
+  );
 
   const { tokens } = data;
 
@@ -36,12 +42,4 @@ const listTokens = async (blockchain, locals) => {
   return tokens;
 };
 
-/**
- * Build the public CDN URL of the native asset's logo for the given
- * blockchain (no network call).
- * @param {string} blockchain
- * @returns {string}
- */
-const getNativeLogo = (blockchain) => `${BASE_URL}/${blockchain}/info/logo.png`;
-
-module.exports = { listTokens, getNativeLogo };
+module.exports = { listTokens };

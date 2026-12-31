@@ -77,7 +77,7 @@ describe('createLookupTableFallbackTransactions', () => {
   test('returns null when there are no non-signer static keys', async () => {
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, ['signer1']),
     });
     expect(out).toBeNull();
@@ -87,7 +87,7 @@ describe('createLookupTableFallbackTransactions', () => {
     const keys = ['signer1', ...Array.from({ length: 5 }, (_, i) => `key${i}`)];
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, keys),
     });
 
@@ -110,7 +110,7 @@ describe('createLookupTableFallbackTransactions', () => {
     const keys = ['signer1', ...nonSigners];
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, keys),
     });
 
@@ -129,7 +129,7 @@ describe('createLookupTableFallbackTransactions', () => {
     const keys = ['signer1', 'a', 'b', 'a', 'c', 'b'];
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, keys),
     });
     expect(out.lookupTable.addressCount).toBe(3);
@@ -138,7 +138,7 @@ describe('createLookupTableFallbackTransactions', () => {
   test('rent estimation scales with address count via mocked connection', async () => {
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, ['signer1', 'a', 'b']),
     });
     expect(out.lookupTable.estimatedRentLamports).toBe(2_500_000);
@@ -147,7 +147,7 @@ describe('createLookupTableFallbackTransactions', () => {
   test('lookupTableInput addresses are converted via umi adapter', async () => {
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, ['signer1', 'a', 'b']),
     });
     expect(out.lookupTableInput.addresses).toEqual([{ __umi: 'a' }, { __umi: 'b' }]);
@@ -157,7 +157,7 @@ describe('createLookupTableFallbackTransactions', () => {
   test('lookupTableAddress is exposed as base58 string in each tx', async () => {
     const out = await createLookupTableFallbackTransactions({
       owner: 'OwnerWallet',
-      nodeUrl: 'https://test',
+      locals: { network: { config: { nodeUrl: 'https://test' } } },
       versionedTransaction: buildVersionedTx(1, ['signer1', 'a']),
     });
     expect(out.transactions[0].lookupTableAddress).toBe('LookupTablePDA');

@@ -7,6 +7,11 @@ updates:
     directory: /
     # Updates land on staging first; main only moves when staging ships.
     target-branch: staging
+    # Without a prefix Dependabot guesses the title's case from recent commits
+    # and sometimes writes "Bump", which the PR title check refuses.
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
       day: monday
@@ -21,6 +26,9 @@ updates:
         update-types: [minor, patch]
     # Majors arrive as separate PRs: in a wallet backend a human decides them.
     ignore:
+      # The newer jscpd counts duplicated lines differently on the same tree
+      # and trips the duplication ceiling; it moves together with a new ceiling.
+      - dependency-name: jscpd
       # web3.js 3 is a rewrite on Solana Kit (async signing, Uint8Array-first,
       # new address type), and the Metaplex libraries that serve NFTs declare
       # web3.js 1 as a peer. It moves in a planned migration of the
@@ -31,6 +39,11 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     target-branch: staging
+    # Without a prefix Dependabot guesses the title's case from recent commits
+    # and sometimes writes "Bump", which the PR title check refuses.
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
       day: monday
@@ -46,6 +59,11 @@ updates:
   - package-ecosystem: docker
     directory: /
     target-branch: staging
+    # Without a prefix Dependabot guesses the title's case from recent commits
+    # and sometimes writes "Bump", which the PR title check refuses.
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
       day: monday

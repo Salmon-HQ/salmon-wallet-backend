@@ -1,10 +1,5 @@
 'use strict';
 
-jest.mock('../../../services/solana/solana-ft-service', () => ({ getByMints: jest.fn() }));
-jest.mock('../../../services/shared/coingecko-service', () => ({ getTokenPrices: jest.fn() }));
-
-const tokenService = require('../../../services/solana/solana-ft-service');
-const coingecko = require('../../../services/shared/coingecko-service');
 const decorate = require('../solana-swap-build-resource');
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -29,22 +24,17 @@ const build = () => ({
     { label: 'Orca', percent: 100 },
   ],
   salmonFee: { amount: '4975000', mint: SOL, side: 'output', bps: 50 },
+  tokens: [
+    { id: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, icon: 'usdc.png' },
+    { id: SOL, symbol: 'SOL', name: 'Solana', decimals: 9, icon: 'sol.png' },
+  ],
+  prices: new Map([
+    [USDC, { usdPrice: 1 }],
+    [SOL, { usdPrice: 100 }],
+  ]),
 });
 
 describe('solana-swap-build-resource', () => {
-  beforeEach(() => {
-    tokenService.getByMints.mockResolvedValue([
-      { id: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, icon: 'usdc.png' },
-      { id: SOL, symbol: 'SOL', name: 'Solana', decimals: 9, icon: 'sol.png' },
-    ]);
-    coingecko.getTokenPrices.mockResolvedValue(
-      new Map([
-        [USDC, { usdPrice: 1 }],
-        [SOL, { usdPrice: 100 }],
-      ])
-    );
-  });
-
   it('shapes the public payload with hydrated tokens, USD values and fee lines', async () => {
     const resource = await decorate(build(), {}, 'k', context);
 
@@ -92,13 +82,10 @@ describe('solana-swap-build-resource', () => {
       },
       routeFee: null,
     });
-    expect(tokenService.getByMints).toHaveBeenCalledWith([USDC, SOL], context.locals);
   });
 
-  it('degrades USD fields to null when prices are unavailable, keeping the transaction', async () => {
-    coingecko.getTokenPrices.mockRejectedValue(new Error('prices down'));
-
-    const resource = await decorate(build(), {}, 'k', context);
+  it('degrades USD fields to null when there are no prices, keeping the transaction', async () => {
+    const resource = await decorate({ ...build(), prices: new Map() }, {}, 'k', context);
 
     expect(resource.transaction).toBe('AQID');
     expect(resource.inUsdValue).toBeNull();

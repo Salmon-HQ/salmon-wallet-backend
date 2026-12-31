@@ -11,7 +11,7 @@
  * with one warning per minute, never a blocked request.
  */
 
-const { redis } = require('../../repositories/data-source');
+const { redis } = require('../data-source');
 const { RateLimiter, sleep } = require('../rate-limiting/rate-limiter');
 const { remainingMs } = require('./request-deadline');
 

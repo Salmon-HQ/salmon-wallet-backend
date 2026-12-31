@@ -11,6 +11,7 @@
 const http = require('axios');
 const { load } = require('js-yaml');
 const repository = require('../../repositories/shared/scam-repository');
+const { providerCall } = require('../../infrastructure/providers/provider-client');
 const { SOLANA, ETHEREUM } = require('../../constants/blockchains');
 
 const BLACKLIST_URL = {
@@ -61,7 +62,11 @@ const listUrls = async (blockchain, locals) => {
     return cachedUrls;
   }
 
-  const { data } = await http.get(blacklistUrl, { timeout: 30000 });
+  const { data } = await providerCall(
+    'phantom-blocklist',
+    ({ timeout, signal }) => http.get(blacklistUrl, { timeout, signal }),
+    { locals, environment: 'global', operationName: 'scam list' }
+  );
   const urls = load(data).map(({ url }) => normalizeHost(url));
 
   await repository.saveUrls(blockchain, urls, locals);

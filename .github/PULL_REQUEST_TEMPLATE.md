@@ -9,6 +9,14 @@
      changes, and how were wallet-client consumers checked? If no, say
      "None". -->
 
+## Clean-context review
+
+<!-- docs/REVIEW-CRITERIA.md, "The review before a pull request". -->
+
+Reviewer:
+Verdict:
+Accepted:
+
 ## Verification
 
 - [ ] `npm run linter` clean

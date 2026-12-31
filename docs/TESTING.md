@@ -166,7 +166,7 @@ fails. They sit in `__tests__/` beside the code they attack, run inside
   provider call
 - `src/services/shared/__tests__/scam-service.security.spec.js` — blocklist
   evasion: every stored entry matches the hostname of the site it names
-- `src/services/solana/__tests__/nft-spam-detector.security.spec.js`,
+- `src/resources/solana/__tests__/nft-spam-detector.security.spec.js`,
   `src/resources/solana/__tests__/content-urls.security.spec.js` — regular
   expression denial of service: minter-written names and URLs are handled in
   linear time
@@ -405,8 +405,7 @@ Three workflows split the suites by determinism (specs 001–003 under
 - **`deploy.yml`** (tag `prod/v*`, and the newest such tag on the 2nd of
   every month): re-runs lint + unit as a pre-deploy gate.
 
-Every scheduled workflow (`integration-external.yml`, `deploy.yml`,
-`solana-validator.yml`) ends with a `report-failure` job that calls
+Every scheduled workflow (`integration-external.yml`, `deploy.yml`) ends with a `report-failure` job that calls
 `report-scheduled-failure.yml`: a failed or timed-out scheduled run opens an
 issue assigned to a maintainer, or comments on it while it stays open.
 GitHub's own email for a scheduled run reaches only whoever last edited its
@@ -428,13 +427,10 @@ airdrops — and the suites skip when nothing answers on that port. Today it
 holds the bare-RPC history path reading a real version 1 (4096-byte)
 transaction through the pinned `@solana/web3.js`.
 
-- **`solana-validator.yml`** (PRs + `main` + nightly): the `local-validator`
+- **`solana-validator.yml`** (PRs + `main` + manual dispatch): the `local-validator`
   job installs a pinned Solana CLI (cached by version), boots a
   `solana-test-validator` on the runner and runs the tier above, so it is
-  part of the PR gate. The nightly `mainnet-feature-status` job asks the
-  public mainnet RPC whether the v1 transaction feature (SIMD-0296) has
-  activated and **fails on purpose when it has** — the cue to revisit the
-  `@solana/web3.js` prerelease pin; acknowledge by removing that job.
+  part of the PR gate.
 
 ## Testing policy for contributions
 
@@ -452,7 +448,7 @@ Match the test to the layer that owns the behavior — one focused suite beats a
 
 ### Hard rules
 
-1. **Unit tests are hermetic.** No network, no Redis, no real `.env`. `jest.mock` axios and `repositories/data-source` wherever the module under test can reach them. CI runs `test:unit` with dummy env values — a test that needs a real key is misnamed.
+1. **Unit tests are hermetic.** No network, no Redis, no real `.env`. `jest.mock` axios and `infrastructure/data-source` wherever the module under test can reach them. CI runs `test:unit` with dummy env values — a test that needs a real key is misnamed.
 2. **A suite that touches a live service is `*.integration.spec.js`** — enforced by the naming split. If it only needs docker-compose services (Redis), it can join the hermetic set in the PR gate; if it hits a provider, it runs in the nightly and MUST probe first: hit the provider directly (raw axios, not through the code under test) and skip with a logged reason when unreachable or unauthenticated. Never guard with `expect(process.env.X).toBeDefined()` — `jest.setup.js` injects dummies that satisfy it.
 3. **A test that cannot fail is worse than no test.** No `typeof x === 'function'` placeholders, no try/catch that accepts both outcomes, no asserting a mock returns the mock, no restating a lookup table. If you cannot make it fail by breaking the code, delete it.
 4. **Bug fixes ship with the regression test that fails on the old code.** Same PR, same commit if possible.

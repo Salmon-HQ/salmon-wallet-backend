@@ -182,9 +182,11 @@ custom:
   # web ACL sees client addresses on this edge-optimized API (docs/DEPLOY.md,
   # "AWS WAF in front of the API"), so the rules block.
   wafRuleAction: block
-  # The AWS anti-DDoS managed group: `count` while it builds its traffic
-  # baseline (AWS asks for normal traffic first), `block` afterwards.
-  wafAntiDdosAction: count
+  # The AWS anti-DDoS managed group: `block` blocks the requests it is most
+  # sure take part in a detected event; `count` only records them. It counted
+  # from 2026-11-11 while it built its traffic baseline (AWS asks for normal
+  # traffic first). Go back to `count` if it ever blocks real users.
+  wafAntiDdosAction: block
   serverless-offline:
     host: 0.0.0.0
     httpPort: ${env:OFFLINE_HTTP_PORT, 3000}
@@ -192,10 +194,8 @@ custom:
 
 resources:
   # AWS WAF on production only: it costs USD 6 a month per stage, and staging
-  # carries partner tests, not public traffic. One rate-based rule counts, or
-  # with custom.wafRuleAction `block` blocks, a source IP above
-  # custom.wafRateLimitPerIp requests per 60 s. Cost and the deploy role's
-  # WAF permissions: docs/DEPLOY.md.
+  # carries partner tests, not public traffic. Its rules, their cost and the
+  # deploy role's WAF permissions: docs/DEPLOY.md.
   Conditions:
     IsProd: !Equals ['${sls:stage}', 'prod']
     WafRuleBlocks: !Equals ['${self:custom.wafRuleAction}', 'block']
@@ -218,8 +218,8 @@ resources:
           # normal traffic and, during an event, blocks the requests that
           # take part in it, however many addresses they come from. Requests
           # it blocks are not charged WAF's per-request fee. AWS asks for it
-          # first in the ACL and for a baseline before it blocks, so it
-          # starts counting (custom.wafAntiDdosAction). Its browser challenge
+          # first in the ACL and for a baseline before it blocks
+          # (custom.wafAntiDdosAction). Its browser challenge
           # is disabled: a challenge is solved by a browser, and the wallets
           # are native apps.
           - Name: aws-anti-ddos
@@ -231,12 +231,24 @@ resources:
                 Name: AWSManagedRulesAntiDDoSRuleSet
                 ManagedRuleGroupConfigs:
                   - AWSManagedRulesAntiDDoSRuleSet:
-                      # LOW blocks only the requests the group is most sure
-                      # of; raise during a sustained event.
+                      # LOW blocks only the requests the group labels
+                      # high suspicion; MEDIUM adds medium, HIGH adds low.
+                      # Raise it during a sustained event that LOW lets
+                      # through, and lower it again afterwards.
                       SensitivityToBlock: LOW
                       ClientSideActionConfig:
                         Challenge:
                           UsageOfAction: DISABLED
+                # A second lock on the same door: a fetch or native client
+                # reads a challenge (HTTP 202 with a page) as a success it
+                # cannot parse, so the two challenge rules also only count.
+                RuleActionOverrides:
+                  - Name: ChallengeAllDuringEvent
+                    ActionToUse:
+                      Count: {}
+                  - Name: ChallengeDDoSRequests
+                    ActionToUse:
+                      Count: {}
             VisibilityConfig:
               CloudWatchMetricsEnabled: true
               SampledRequestsEnabled: true

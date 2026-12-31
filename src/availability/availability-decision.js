@@ -7,18 +7,30 @@
  * stored.
  */
 
-const catalog = require('../services/solana/powerups/powerup-catalog-service');
+const { SWAP_PROVIDERS } = require('../constants/swap-providers');
 const { rowsFor, REGULATED } = require('./availability-table');
 
-/** Providers that do not screen wallets themselves, so Salmon screens (Jupiter §7.3/§7.4). */
-const SCREENED_BY_SALMON = ['jupiter'];
+/**
+ * Whether Salmon screens the caller's wallet on a row served by `provider`:
+ * always, unless the provider declares that it screens on its side. A row
+ * with no provider has no swap call to screen for.
+ * @param {string|null|undefined} provider
+ * @returns {boolean}
+ */
+const screenedBySalmon = (provider) =>
+  provider != null &&
+  !(
+    typeof provider === 'string' &&
+    Object.hasOwn(SWAP_PROVIDERS, provider) &&
+    SWAP_PROVIDERS[provider].screensWallets === true
+  );
 
 /**
  * @param {object} table - a validated availability table.
  * @param {string} capability
  * @param {'ios'|'android'|'extension'} platform
  * @param {string|null} country - ISO alpha-2, or null when unresolved.
- * @returns {{ enabled: boolean, reason?: 'region'|'maintenance'|'deprecated', provider?: string }}
+ * @returns {{ enabled: boolean, reason?: 'region'|'maintenance'|'deprecated', countryUnknown?: true, provider?: string }}
  */
 const decide = (table, capability, platform, country) => {
   const entry = table.capabilities?.[capability];
@@ -27,7 +39,12 @@ const decide = (table, capability, platform, country) => {
   if (!rows.enabled) return { enabled: false, reason: rows.reason };
   // A regulated capability is offered only where the country is known: an
   // address the database cannot place could be in a blocked country.
-  if (!country && REGULATED.includes(capability)) return { enabled: false, reason: 'region' };
+  // `countryUnknown` lets the wallet say "could not check your region" rather
+  // than "not offered in your region"; `reason` stays `region` for the
+  // wallets already installed, which drop any reason they do not know.
+  if (!country && REGULATED.includes(capability)) {
+    return { enabled: false, reason: 'region', countryUnknown: true };
+  }
   if (country && rows.unavailable.includes(country)) return { enabled: false, reason: 'region' };
   let provider = rows.default;
   if (country) {
@@ -41,15 +58,4 @@ const decide = (table, capability, platform, country) => {
   return provider ? { enabled: true, provider } : { enabled: true };
 };
 
-/**
- * The catalogue's `[{ id, enabled, reason? }]` for `networkId` with this
- * caller's decision merged into every enabled entry.
- */
-const listFor = (table, networkId, platform, country) =>
-  catalog
-    .listFor(networkId)
-    .map((entry) =>
-      entry.enabled ? { id: entry.id, ...decide(table, entry.id, platform, country) } : entry
-    );
-
-module.exports = { decide, listFor, SCREENED_BY_SALMON };
+module.exports = { decide, screenedBySalmon };

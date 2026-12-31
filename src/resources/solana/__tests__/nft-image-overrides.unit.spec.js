@@ -1,9 +1,9 @@
 'use strict';
 
-const { lookup, __resetForTests } = require('../nft-image-override-service');
+const { lookup, __resetForTests } = require('../nft-image-overrides');
 const seed = require('../data/nft-image-overrides.json');
 
-describe('nft-image-override-service.lookup', () => {
+describe('nft-image-overrides.lookup', () => {
   beforeEach(() => {
     __resetForTests();
   });

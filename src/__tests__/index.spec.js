@@ -16,7 +16,7 @@ jest.mock('serverless-http', () => jest.fn(() => 'serverless-handler'));
 jest.mock('../../packages/middleware', () => ({ logger: 'logger-middleware' }));
 jest.mock('../handler', () => jest.fn(() => 'wrapped-handler'));
 jest.mock('../middlewares/rate-limit', () => jest.fn(({ prefix }) => `rate-limit:${prefix}`));
-jest.mock('../constants/networks', () => [
+jest.mock('../infrastructure/networks', () => [
   { id: 'bitcoin-mainnet', blockchain: 'bitcoin', environment: 'mainnet' },
   { id: 'bitcoin-testnet', blockchain: 'bitcoin', environment: 'testnet' },
   { id: 'solana-mainnet', blockchain: 'solana', environment: 'mainnet' },

@@ -169,6 +169,15 @@ describe('powerup-gate', () => {
       expect(next).toHaveBeenCalledWith();
     });
 
+    // Fail closed: a row served by a provider that has not declared it screens.
+    it('screens on a row whose provider the catalogue does not describe', async () => {
+      countryOfRequest.mockReturnValue('AR');
+      const table = JSON.parse(JSON.stringify(DEFAULT_TABLE));
+      table.capabilities.swap.default = 'a-new-provider';
+      await run(table, req('android', 'swap', { publicKey: WALLET }));
+      expect(isListed).toHaveBeenCalledWith(WALLET, expect.anything());
+    });
+
     it('does not screen a blocked country (no provider call at all)', async () => {
       countryOfRequest.mockReturnValue('US');
       await run(DEFAULT_TABLE, req('android'));

@@ -1,19 +1,11 @@
 'use strict';
 
-jest.mock('../../services/solana/powerups/powerup-catalog-service', () => ({
-  listFor: jest.fn(),
-}));
-jest.mock('../../services/shared/network-capabilities-service', () => ({
-  getPowerups: jest.fn(),
-}));
-
-const catalog = require('../../services/solana/powerups/powerup-catalog-service');
 const { DEFAULT_TABLE } = require('../availability-table');
-const { decide, listFor } = require('../availability-service');
+const { decide, screenedBySalmon } = require('../availability-decision');
 
 const table = () => JSON.parse(JSON.stringify(DEFAULT_TABLE));
 
-describe('availability-service', () => {
+describe('availability-decision', () => {
   describe('decide', () => {
     it('serves the default provider in a country with no row', () => {
       expect(decide(table(), 'swap', 'android', 'AR')).toEqual({
@@ -41,7 +33,11 @@ describe('availability-service', () => {
 
     // An address the database cannot place could be in a blocked country.
     it('refuses swap when the country is unknown', () => {
-      expect(decide(table(), 'swap', 'ios', null)).toEqual({ enabled: false, reason: 'region' });
+      expect(decide(table(), 'swap', 'ios', null)).toEqual({
+        enabled: false,
+        reason: 'region',
+        countryUnknown: true,
+      });
     });
 
     it('keeps an unregulated capability open when the country is unknown', () => {
@@ -79,45 +75,27 @@ describe('availability-service', () => {
     });
   });
 
-  describe('listFor', () => {
-    beforeEach(() => {
-      catalog.listFor.mockReturnValue([
-        { id: 'payments', enabled: true },
-        { id: 'memo', enabled: false, reason: 'maintenance' },
-        { id: 'swap', enabled: true },
-      ]);
+  describe('screenedBySalmon', () => {
+    it('screens for a provider that does not screen wallets itself', () => {
+      expect(screenedBySalmon('jupiter')).toBe(true);
     });
 
-    it('merges the per-viewer decision into every enabled catalogue entry', () => {
-      expect(listFor(table(), 'solana-mainnet', 'android', 'AR')).toEqual([
-        { id: 'payments', enabled: true },
-        { id: 'memo', enabled: false, reason: 'maintenance' },
-        { id: 'swap', enabled: true, provider: 'jupiter' },
-      ]);
-      expect(catalog.listFor).toHaveBeenCalledWith('solana-mainnet');
+    it('leaves the screening to a provider that declares it does it', () => {
+      expect(screenedBySalmon('0x')).toBe(false);
     });
 
-    it('marks swap unavailable by region for a blocked country', () => {
-      expect(listFor(table(), 'solana-mainnet', 'ios', 'IR')).toContainEqual({
-        id: 'swap',
-        enabled: false,
-        reason: 'region',
-      });
+    // Fail closed: a provider nobody described is screened, never waved through.
+    it('screens for a provider the catalogue does not know', () => {
+      expect(screenedBySalmon('a-new-provider')).toBe(true);
+      // Nor anything that is not exactly a described name.
+      for (const odd of ['', '0X', ' 0x', '__proto__', 'constructor', 0, false, ['0x'], {}]) {
+        expect(screenedBySalmon(odd)).toBe(true);
+      }
     });
 
-    it('offers swap through 0x in the United States', () => {
-      expect(listFor(table(), 'solana-mainnet', 'ios', 'US')).toContainEqual({
-        id: 'swap',
-        enabled: true,
-        provider: '0x',
-      });
-    });
-
-    it('keeps the stage reason when the stage disables swap, without consulting the table', () => {
-      catalog.listFor.mockReturnValue([{ id: 'swap', enabled: false, reason: 'maintenance' }]);
-      expect(listFor(table(), 'solana-mainnet', 'ios', 'AR')).toEqual([
-        { id: 'swap', enabled: false, reason: 'maintenance' },
-      ]);
+    it('has nothing to screen where the row names no provider', () => {
+      expect(screenedBySalmon(null)).toBe(false);
+      expect(screenedBySalmon(undefined)).toBe(false);
     });
   });
 });

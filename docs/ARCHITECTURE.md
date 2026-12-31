@@ -14,17 +14,9 @@ Services with no chain affinity (CoinGecko, network catalog /
 capabilities, dapp metadata, scam list, Trustwallet) live in `shared/`
 inside each layer.
 
-Main flow:
-
-`routes` -> `controllers` -> `services` -> `repositories` / `infrastructure` -> `resources`
-
-That is:
-
-- `routes` expose endpoints and wire middlewares.
-- `controllers` translate HTTP into application calls.
-- `services` own business logic and orchestration.
-- `repositories` and `infrastructure` access data or external services.
-- `resources` map internal results into the public API contract.
+Layers, their order, what each may not require and how files are named in each:
+[docs/ARCHITECTURE-RULES.md](./ARCHITECTURE-RULES.md), generated from
+`architecture.yaml`.
 
 ### Per-blockchain mount loop
 
@@ -108,8 +100,7 @@ Important subfolders:
     registered
 - `src/routes/shared/`
   - chain-agnostic routers (`coingecko`, `dapp`, `network`,
-    `info`) plus the `network-route-path.js` helper used by
-    multichain routes
+    `info`)
 
 #### `src/controllers/`
 
@@ -407,8 +398,9 @@ controller: `helius-transaction-resource`'s signature is intentionally
 not decorator-compatible, and hoisting it would force the service to
 return raw provider payloads plus enrichment context through its public
 return shape. The first-page history cache
-(`withCachedTransactionHistory`) wraps decoration in the controller, so
-it stores the final post-shape payload under either arrangement — the
+(`withCachedTransactionHistory`, called by the service's
+`cachedFirstPage`) wraps the loader the controller passes, decoration
+included, so it stores the final post-shape payload under either arrangement — the
 layering, not the cache, is the constraint.
 
 ## Bitcoin slice

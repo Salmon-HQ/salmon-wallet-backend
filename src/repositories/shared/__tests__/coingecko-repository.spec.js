@@ -9,13 +9,13 @@
  * is mocked so no Redis is involved.
  */
 
-jest.mock('../../helper', () => ({
+jest.mock('../../../infrastructure/cache/cache-helper', () => ({
   getCacheKey: jest.fn((suffix) => suffix),
   getFromCache: jest.fn(),
   storeInCache: jest.fn().mockResolvedValue(undefined),
 }));
 
-const { storeInCache } = require('../../helper');
+const { storeInCache } = require('../../../infrastructure/cache/cache-helper');
 const coingeckoRepository = require('../coingecko-repository');
 
 const LONG_HISTORY_SHORT_TTL = 3600; // 1 hour

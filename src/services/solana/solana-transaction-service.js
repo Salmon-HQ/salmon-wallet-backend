@@ -27,16 +27,18 @@ const { getByMints } = require('./solana-ft-service');
 const { loadRpcEnrichment } = require('./solana-rpc-enrichment');
 const { RECEIVE } = require('../../constants/transaction-types');
 const { isNftTokenStandard } = require('../../constants/token-standards');
-const { SOL_ADDRESS } = require('../../constants/solana-constants');
+const { SOL_ADDRESS, MAX_TRANSACTION_VERSION } = require('../../constants/solana-constants');
 const { toOrigin, toSafeError } = require('../../infrastructure/log-redaction');
+const {
+  buildCacheKey,
+  isFirstPageQuery,
+  withCachedTransactionHistory,
+} = require('../../infrastructure/cache/transaction-history-cache');
 
 const COMMITMENT = 'confirmed';
-// Integer 1, never the string "1": opts this reader into v1 (4096-byte)
-// transactions. Without it the RPC answers -32015 for any page that contains
-// one once the feature is live on mainnet.
 const TRANSACTION_CONFIG = {
   commitment: COMMITMENT,
-  maxSupportedTransactionVersion: 1,
+  maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
 };
 
 // NOTE: deliberately NOT the resource's `collectNftMints` — that one is
@@ -86,18 +88,23 @@ const VERIFIED_TAG = 'verified';
 /**
  * Activity hides what the balance hides: an incoming transfer of tokens the
  * catalog does not rank as verified (airdrop spam, dust that baits the user
- * into a link). Never anything the user signed, never native SOL, never an
- * NFT. `includeSpam=true` shows everything; `meta.hidden` counts the rest.
+ * into a link), or of an NFT outside a verified collection, whose name and
+ * image are whatever its sender wrote. An NFT whose metadata did not load
+ * stays: absence of evidence is not evidence of spam. Never anything the user
+ * signed, never native SOL. `includeSpam=true` shows everything;
+ * `meta.hidden` counts the rest.
  */
-const isSpamReceive = (item, address, tokenLookup) =>
+const isUnverifiedLeg = (leg, tokenLookup, nftMetadataByMint) =>
+  leg.isNft
+    ? nftMetadataByMint.get(leg.contract)?.verifiedCollection === false
+    : !(tokenLookup.get(leg.contract)?.tags || []).includes(VERIFIED_TAG);
+
+const isSpamReceive = (item, address, tokenLookup, nftMetadataByMint) =>
   item.type === RECEIVE &&
   item.feePayer !== address &&
   item.inputs.length > 0 &&
   item.inputs.every(
-    (leg) =>
-      leg.contract !== SOL_ADDRESS &&
-      !leg.isNft &&
-      !(tokenLookup.get(leg.contract)?.tags || []).includes(VERIFIED_TAG)
+    (leg) => leg.contract !== SOL_ADDRESS && isUnverifiedLeg(leg, tokenLookup, nftMetadataByMint)
   );
 
 const wantsSpam = (value) => value === true || String(value).toLowerCase() === 'true';
@@ -185,7 +192,7 @@ const getEnhancedHistory = async (address, filters, locals, environment) => {
   const visible = (
     wantsSpam(filters.includeSpam)
       ? data
-      : data.filter((item) => !isSpamReceive(item, address, tokenLookup))
+      : data.filter((item) => !isSpamReceive(item, address, tokenLookup, nftMetadataByMint))
   ).filter((item) => !isHousekeeping(item));
 
   return {
@@ -338,4 +345,45 @@ const getTransactions = (address, filters, locals) => {
   });
 };
 
-module.exports = { getTransactions };
+/**
+ * What a first-page history answer depends on, in one spelling per value.
+ * The route is anonymous and a cache miss is a paid provider call, so the
+ * cache key is built from this and never from the raw query: a parameter the
+ * service does not read, or a second spelling of one it does (`010`, `TRUE`),
+ * would otherwise mint a fresh key on every request.
+ *
+ * Mirrors `getTransactions`: the page size is read with
+ * `parseInt` and no path serves under 1 or over 100; `includeSpam` is on only
+ * for `true`.
+ *
+ * @param {object} query - the request's query.
+ * @returns {{pageSize: number|null, includeSpam: boolean}}
+ */
+const historyCacheParams = (query) => {
+  const pageSize = parseInt(query.pageSize, 10);
+  return {
+    pageSize: Number.isNaN(pageSize) ? null : Math.min(Math.max(pageSize, 1), 100),
+    includeSpam: String(query.includeSpam).toLowerCase() === 'true',
+  };
+};
+
+/**
+ * Serves a first page from the short history cache and loads any later page.
+ * The caller passes `load` because it shapes the page for its response, and
+ * the shaped page is what is kept.
+ *
+ * @param {string} address
+ * @param {object} query - the request's query.
+ * @param {Object} locals
+ * @param {() => Promise<Object>} load - loads and shapes the page.
+ * @returns {Promise<Object>} what `load` resolves to.
+ */
+const cachedFirstPage = async (address, query, locals, load) =>
+  isFirstPageQuery(query)
+    ? withCachedTransactionHistory(
+        buildCacheKey('solana-transactions', address, historyCacheParams(query), locals),
+        load
+      )
+    : load();
+
+module.exports = { getTransactions, cachedFirstPage };

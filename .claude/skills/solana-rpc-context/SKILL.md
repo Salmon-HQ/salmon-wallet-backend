@@ -7,7 +7,7 @@ description: RPC, provider, and caching architecture of this multichain (Solana-
 
 ## RPC providers — order of preference
 
-- `src/constants/networks.js` → `solanaNodeUrl(env)`: **Triton** when configured, else the public cluster (bare RPC only). Do not hardcode RPC URLs in services — always resolve through this function.
+- `src/infrastructure/networks.js` → `solanaNodeUrl(env)`: **Triton** when configured, else the public cluster (bare RPC only). Do not hardcode RPC URLs in services — always resolve through this function.
 - `src/infrastructure/triton-client.js`: token as a path segment (`.rpcpool.com/<token>`); env `TRITON_RPC_URL`, `TRITON_RPC_URL_DEVNET`, `TRITON_API_TOKEN`; throws `TRITON_NOT_CONFIGURED` (there is no fallback provider).
 - `src/infrastructure/esplora-client.js`: Bitcoin balances/history/UTXOs (mempool.space, then blockstream.info); Solana balances come from the bare RPC.
 - Service-level providers: `src/services/solana/providers/triton-provider.js` (create `@solana/web3.js` `Connection`s).
@@ -41,7 +41,7 @@ Every call is also bounded by the request budget (`res.locals.deadline`, `REQUES
 | Redis                          | `src/infrastructure/cache/token-list-cache.js`          | —         | token lists                                                 |
 | HTTP `Cache-Control`           | `cacheControl(...)` middleware per route                | per route | CDN/client-cacheable responses                              |
 
-Redis backend via `src/repositories/helper.js`. If you add a chain-data endpoint, decide caching explicitly — an uncached endpoint against a public RPC is a rate-limit incident waiting to happen.
+Redis backend via `src/infrastructure/cache/cache-helper.js`. If you add a chain-data endpoint, decide caching explicitly — an uncached endpoint against a public RPC is a rate-limit incident waiting to happen.
 
 ## Metaplex (NFT/burn)
 

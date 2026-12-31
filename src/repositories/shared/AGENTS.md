@@ -4,7 +4,7 @@
 
 - own persistence for chain-agnostic services in
   `src/services/shared/`: coingecko, scam, trustwallet
-- wrap Redis cache (via `../helper.js`) calls behind a service-shaped
+- wrap Redis cache (via `src/infrastructure/cache/cache-helper.js`) calls behind a service-shaped
   API
 
 ## Rules
